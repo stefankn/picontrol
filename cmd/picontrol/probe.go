@@ -1,0 +1,111 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/stefankn/picontrol/internal/hw/cpufan"
+	"github.com/stefankn/picontrol/internal/hw/hat"
+)
+
+// probe prints the hardware picontrol finds. It only reads, needs no root
+// and doesn't touch the config, so it can run beside other software.
+func probe(args []string) error {
+	fs := flag.NewFlagSet("probe", flag.ExitOnError)
+	watch := fs.Duration("watch", 0, "repeat the status line at this interval, such as 1s")
+	root := fs.String("root", "/", "filesystem root to read sysfs from (for testing)")
+	fs.Parse(args)
+
+	out := os.Stdout
+	h, err := hat.Detect(*root)
+	switch {
+	case err != nil:
+		fmt.Fprintf(out, "HAT:          error: %v\n", err)
+	case !h.Found:
+		fmt.Fprintln(out, "HAT:          not found")
+	default:
+		fmt.Fprintf(out, "HAT:          %s (product_id %d, product_ver %d)\n", h.PartNumber, h.ProductID, h.ProductVer)
+		fmt.Fprintf(out, "Fan LED:      %s\n", expected(h.HasFanLED()))
+		fmt.Fprintf(out, "Vibration:    %s\n", expected(h.HasVibrationSwitch()))
+	}
+
+	fan, err := cpufan.Open(*root)
+	if err != nil {
+		fmt.Fprintf(out, "Thermal zone: not found (%v)\n", err)
+		return nil
+	}
+	zone := fan.Zone()
+	if fan.FellBack {
+		zone += " (no zone of type cpu-thermal; using this one)"
+	}
+	fmt.Fprintf(out, "Thermal zone: %s\n", zone)
+
+	if trips, err := fan.Trips(); err != nil {
+		fmt.Fprintf(out, "Trips:        error: %v\n", err)
+	} else {
+		fmt.Fprintln(out, "Trips:")
+		for _, t := range trips {
+			fmt.Fprintf(out, "  %d  %-9s %6.1f °C  hyst %.1f °C\n", t.Index, t.Type, t.TempC, t.HystC)
+		}
+	}
+
+	if fan.HasFan() {
+		maxStep, err := fan.MaxStep()
+		fmt.Fprintf(out, "CPU fan:      %s, max_state %s\n", fan.CoolingDevice(), valueOr(maxStep, err))
+	} else {
+		fmt.Fprintln(out, "CPU fan:      not found")
+	}
+
+	printStatus(out, fan)
+	if *watch <= 0 {
+		return nil
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	tick := time.NewTicker(*watch)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+			printStatus(out, fan)
+		}
+	}
+}
+
+func printStatus(out io.Writer, fan *cpufan.Fan) {
+	temp := "error"
+	if t, err := fan.TempC(); err == nil {
+		temp = fmt.Sprintf("%.1f °C", t)
+	}
+	if !fan.HasFan() {
+		fmt.Fprintf(out, "%s  temp %s\n", time.Now().Format("15:04:05"), temp)
+		return
+	}
+	step, stepErr := fan.Step()
+	rpm, rpmErr := fan.RPM()
+	fmt.Fprintf(out, "%s  temp %s  step %s  rpm %s\n",
+		time.Now().Format("15:04:05"), temp, valueOr(step, stepErr), valueOr(rpm, rpmErr))
+}
+
+func expected(b bool) string {
+	if b {
+		return "expected on this revision"
+	}
+	return "not on this revision"
+}
+
+func valueOr(n int, err error) string {
+	if err != nil {
+		return "error (" + err.Error() + ")"
+	}
+	return fmt.Sprint(n)
+}
