@@ -11,9 +11,9 @@ Decided items are settled with the owner; don't reopen them without a new reason
 
 ## Status
 
-- Research and design are done. **No code has been written yet.**
+- Research and design are done.
 - Next steps, in order:
-  1. Go project skeleton (layout in D3) and the config package (D8).
+  1. ~~Go project skeleton (layout in D3) and the config package (D8).~~ Done: `cmd/picontrol`, `internal/config`, `Makefile` (`make vet test build-pi`).
   2. Hardware drivers: case fans (GPIO), CPU fan trip points (D5), WS2812 LEDs over SPI, OLED, power button.
   3. HTTP API and WebSocket (D6).
   4. Svelte UI (D4).

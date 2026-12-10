@@ -57,6 +57,7 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
   - vibration switch on **GPIO 26** (`vibration_switch_pull_up: False`), used to wake the OLED by tapping the case
   - `oled_sleep` with `oled_sleep_timeout: 10`
 - **Default RGB brightness** is 50, not 100.
+- **Defaults for `0306V10`** (`pironman5/variants/pironman5v10.py`): `rgb_enable` true, `rgb_color` `#0a1aff`, `rgb_brightness` 50, `rgb_style` `breathing`, `rgb_speed` 50, `rgb_led_count` 4, `oled_enable` true, `oled_rotation` 0, `temperature_unit` `C`, `gpio_fan_pin` 6, `gpio_fan_mode` 0 (Always On).
 - **Config file** is stored inside the installed package: `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json`, not `/opt/pironman5/config.json`.
 
 ## Hardware, part by part

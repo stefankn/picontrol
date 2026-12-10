@@ -134,7 +134,9 @@ This matters more than usual because of D6: anyone on the network can reach the 
 - Writes are atomic: write a temporary file, then rename it.
 - Unknown keys are kept; invalid values are rejected with an error the UI can show.
 - JSON rather than TOML, because the file is mostly written by the service and comments would be lost on each save anyway.
-- On first install, the installer imports the existing SunFounder settings from `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json` (or `/opt/pironman5/config.json` on newer versions), so the LEDs, OLED and case fan mode behave as before. Keys picontrol doesn't use are skipped.
+- Nested sections, one per driver (`server`, `hardware`, `fan`, `leds`, `oled`, `button`), plus a top-level `temperature_unit`. Agreed with the owner. Pins and bus addresses live in the section of the driver that uses them. The schema and defaults are in `internal/config`.
+- Keys missing from the file take their default values. An invalid file stops the service at startup with the bad fields named.
+- On first install, the installer imports the existing SunFounder settings from `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json` (or `/opt/pironman5/config.json` on newer versions), so the LEDs, OLED and case fan mode behave as before. The importer maps SunFounder's flat `system.*` keys onto the sections (`rgb_color` → `leds.color`, `gpio_fan_mode` → `fan.case_fan_mode`, ...). Keys picontrol doesn't use are skipped.
 
 ## D9. Replace the SunFounder service
 
