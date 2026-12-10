@@ -1,0 +1,181 @@
+# Decisions
+
+The choices made for picontrol, our replacement for SunFounder's Pironman 5 software. The facts behind them are in [research.md](research.md).
+
+**Status** is either *Decided* (agreed with the owner) or *Proposed* (recommended, not yet confirmed). Proposed decisions can be changed by editing this file.
+
+## Summary
+
+| # | Decision | Status |
+|---|---|---|
+| D1 | Write our own service instead of modifying SunFounder's | Decided |
+| D2 | Target the standard Pironman 5 | Decided |
+| D3 | Backend in Go, as a single binary | Decided |
+| D4 | Svelte frontend embedded in the binary | Decided |
+| D5 | picontrol sets the CPU fan curve through the kernel's trip points | Decided |
+| D6 | Home network only, no login | Decided |
+| D7 | Run as a dedicated user, not root | Proposed |
+| D8 | One JSON config file, applied live | Proposed |
+| D9 | Replace the SunFounder service, don't run beside it | Proposed |
+| D10 | Clean implementation, no copied GPL code | Proposed |
+| D11 | Short in-memory history, no InfluxDB | Proposed |
+| D12 | Go libraries | Proposed |
+
+## D1. Write our own service
+
+**Status:** Decided
+
+SunFounder's stack is four Python packages, a venv, a Flask server, a pre-built React bundle and InfluxDB. All of it exists to drive one I2C display, four SPI LEDs, one GPIO pin, one sysfs fan and one button. We will write one small service that does only that, using the SunFounder code as a reference for how the hardware behaves.
+
+## D2. Target the standard Pironman 5
+
+**Status:** Decided, and confirmed on the device. The case is a Pironman 5, first revision: the HAT reports part number `0306V10`. The fan LED and the vibration switch are not present (see research, "The owner's Pi").
+
+Hardware in scope:
+
+- SSD1306 OLED, 128×64, I2C bus 1, `0x3C`
+- 4× WS2812 LEDs, GRB, on SPI0
+- Case fans, on/off on GPIO 6
+- Pi 5 PWM CPU fan through sysfs
+- Pi 5 power button through evdev
+- If the HAT reports a revision other than V1.0: the fan LED on GPIO 5 and the vibration switch on GPIO 26 (tap to wake the OLED)
+
+picontrol reads the HAT's `product_id` and `product_ver` from the device tree at startup, as 1.2.7 does, and enables the fan LED and the vibration switch only on revisions that have them. The config can override this.
+
+Out of scope: the IR receiver on GPIO 13, and the Max, UPS, NAS, Mini and Pro Max models. Pins, LED count and I2C address are config values rather than constants, so other models can be added later.
+
+## D3. Backend in Go, as a single binary
+
+**Status:** Decided
+
+One statically linked `linux/arm64` binary, cross-compiled on the development Mac with `GOOS=linux GOARCH=arm64 CGO_ENABLED=0`. Nothing to install on the Pi apart from the binary, a systemd unit and a config file. CGO stays off, so every hardware library must be pure Go (see D12).
+
+Rough layout:
+
+```
+cmd/picontrol/      main: load config, start drivers and web server
+internal/config/    load, validate, save, notify subscribers
+internal/hw/        oled, leds, gpiofan, cpufan, button, sensors
+internal/control/   fan curve, LED effects, OLED pages, button actions
+internal/web/       HTTP API, WebSocket, embedded frontend
+web/                Svelte source
+```
+
+## D4. Svelte frontend embedded in the binary
+
+**Status:** Decided
+
+- Svelte 5 with Vite, built as a static single-page app. Plain Svelte rather than SvelteKit, since there is no server rendering and no routing beyond a few tabs.
+- The build output (`web/dist`) is included with `//go:embed` and served by the Go server.
+- The build is two steps: `npm run build` in `web/`, then `go build`. A Makefile runs both.
+- Screens:
+  - **Status:** live temperatures, CPU fan RPM and level, case fan state, CPU, RAM, disk, IPs.
+  - **Fan:** a curve editor (levels with up and down thresholds), case fan mode, a manual override.
+  - **LEDs:** on/off, colour, effect, speed, brightness, with a live preview.
+  - **Display:** on/off, rotation, sleep timeout, which pages appear and in what order.
+  - **System:** button mapping, restart service, reboot, shut down.
+
+## D5. picontrol controls the CPU fan
+
+**Status:** Decided, including the mechanism: option A, confirmed possible on the device.
+
+picontrol replaces the kernel's fan curve with its own, configurable one. The same temperature level drives both the CPU fan and the case fans, so they stay in step.
+
+The fan has 5 speed steps (`max_state` 4), which match the 5 levels of the default curve exactly. The default curve copies SunFounder's 5 levels (research, "Temperature levels"), but unlike SunFounder it uses the top step.
+
+**Rejected: switch the thermal policy to `user_space`.** This was the first plan, but the owner's kernel offers only `step_wise`.
+
+**Chosen, option A: program the kernel's trip points.** picontrol writes the curve into the kernel's thermal zone. The kernel then does the actual control, and picontrol only reads `cur_state` to drive the case fans and the UI.
+
+- The curve is 4 temperatures, one per fan step. picontrol finds the trips whose type is `active` and never touches the `critical` trip (110 °C).
+- Validation: the 4 values must be strictly increasing and between 30 °C and 90 °C. Values are written in millidegrees.
+- The hysteresis is read-only at runtime and stays at 5 °C. The UI shows it, but doesn't let it be edited. Changing it needs `dtparam=fan_tempN_hyst=…` in `config.txt` and a reboot; that is left for later.
+- Fail-safe for free: if picontrol stops or crashes, the kernel keeps running the user's curve.
+- Trip points reset to the kernel defaults on reboot, so picontrol writes them again at startup. Until then, the defaults apply, which are SunFounder's curve.
+- On uninstall, the original trip values are restored.
+- The case fans follow the kernel's fan step: they run when `cur_state` is at or above the configured case fan mode, as SunFounder does.
+
+**Rejected, option B: overwrite `cur_state` once a second.** This was the fallback in case the trip points were read-only, as pm_auto does on Ubuntu. It races with the kernel, which overwrites the value whenever the temperature crosses one of its own trips. It isn't needed, since the trips are writable.
+
+Also:
+
+- Find the cooling device by `type` `pwm-fan`, never by index.
+- If a temperature read fails, go to the highest level rather than the lowest.
+- If the `pwm-fan` device is missing, keep running without CPU fan control and show that in the UI.
+
+## D6. Home network only, no login
+
+**Status:** Decided
+
+No accounts or passwords. Because a web page on any site the owner visits could still send requests to the Pi's address, the server will:
+
+- reject state-changing requests whose `Origin` header doesn't match the host being served;
+- accept only `application/json` bodies on write endpoints, which browsers can't send cross-site without a preflight;
+- send no CORS headers.
+
+The listen address is a config option (default `:8080`), so it can be limited to one interface. It must not be exposed to the internet.
+
+## D7. Run as a dedicated user, not root
+
+**Status:** Proposed
+
+- The service runs as a system user `picontrol` in the groups `gpio`, `spi`, `i2c`, `input`.
+- Root is needed only for the thermal sysfs files. `ExecStartPre=+` (the `+` runs that one step as root) gives the `picontrol` group write access to the `active` trips' `trip_point_N_temp` files (D5). Nothing else in sysfs needs to be writable.
+- Reboot and shutdown go through logind over D-Bus, with a polkit rule allowing the `picontrol` user to call them.
+
+This matters more than usual because of D6: anyone on the network can reach the API, so the process should hold as little power as possible.
+
+## D8. One JSON config file, applied live
+
+**Status:** Proposed
+
+- `/etc/picontrol/config.json`, writable by the `picontrol` user.
+- All changes from the UI apply immediately, without a restart. Each driver subscribes to its section of the config.
+- Writes are atomic: write a temporary file, then rename it.
+- Unknown keys are kept; invalid values are rejected with an error the UI can show.
+- JSON rather than TOML, because the file is mostly written by the service and comments would be lost on each save anyway.
+- On first install, the installer imports the existing SunFounder settings from `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json` (or `/opt/pironman5/config.json` on newer versions), so the LEDs, OLED and case fan mode behave as before. Keys picontrol doesn't use are skipped.
+
+## D9. Replace the SunFounder service
+
+**Status:** Proposed
+
+The two services can't share GPIO 6, SPI0, the OLED or the power button grab. The installer will:
+
+1. Stop and disable `pironman5.service` (and `influxdb.service` if nothing else uses it). Uninstalling the SunFounder software is left to the owner.
+2. Make sure I2C and SPI are enabled in `/boot/firmware/config.txt` (`dtparam=i2c_arm=on`, `dtparam=spi=on`), so the SunFounder overlay can be removed.
+3. Install the binary, the unit, the udev and polkit rules, and the default config.
+
+## D10. Clean implementation, no copied GPL code
+
+**Status:** Proposed. The project license is still open.
+
+The SunFounder repositories are GPL-2.0. picontrol uses them as documentation of hardware behaviour (addresses, pins, timings, sysfs paths) but does not copy their code, so the project can pick its own license. If we later choose to port code directly, the project must become GPL-2.0-compatible.
+
+## D11. Short in-memory history, no InfluxDB
+
+**Status:** Proposed
+
+A ring buffer of about one hour of samples (temperature, fan level, RPM, CPU, RAM) at 1 s resolution, held in memory, for the charts in the UI. It is lost on restart. Longer history (SQLite or an export to Prometheus) can be added later if wanted.
+
+## D12. Go libraries
+
+**Status:** Proposed. All pure Go (D3).
+
+| Need | Library |
+|---|---|
+| GPIO (case fans) | `github.com/warthog618/go-gpiocdev`. Uses the GPIO character device; finds the RP1 chip by its label `pinctrl-rp1` (`gpiochip15` on the owner's Pi). |
+| I2C, SPI | `periph.io/x/conn/v3` and `periph.io/x/host/v3` |
+| OLED | `periph.io/x/devices/v3/ssd1306`, drawing with `image` and `golang.org/x/image/font` |
+| WS2812 over SPI | Own encoder, about 50 lines: each data bit becomes one SPI byte, as `neopixel_spi` does. The exact clock and bit patterns will be checked against that library before writing it. |
+| Power button | `github.com/holoplot/go-evdev`, with an exclusive grab like pm_auto |
+| System stats | `github.com/shirou/gopsutil/v4` |
+| HTTP | standard library `net/http` |
+| WebSocket | `github.com/coder/websocket` |
+| Shutdown/reboot | `github.com/godbus/dbus/v5`, calling logind |
+
+## Open questions
+
+- The project license (D10).
+- Should custom OLED pages (free text, extra sensors) be part of the first version?
+- Should the curve editor offer a separate CPU fan curve, or is one shared level enough? D5 assumes one shared level: the case fans follow the kernel's fan step.

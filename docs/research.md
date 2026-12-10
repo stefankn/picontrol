@@ -1,0 +1,225 @@
+# Research: how the Pironman 5 software and hardware work
+
+This document records how SunFounder's software drives the Pironman 5 case. It is the basis for picontrol, our replacement service. The decisions that follow from it are in [decisions.md](decisions.md).
+
+## Sources
+
+The research was done on 2026-12-10 against these repositories (branch, commit):
+
+| Repository | Branch | Commit | Role |
+|---|---|---|---|
+| [sunfounder/pironman5](https://github.com/sunfounder/pironman5) | `v1` | `20c0d1e` (2026-12-01) | Product wrapper, installer, systemd service |
+| [sunfounder/pm_auto](https://github.com/sunfounder/pm_auto) | `v2` | `9b0df0c` (2026-12-01) | Hardware drivers: fan, LEDs, OLED, power button |
+| [sunfounder/pm_dashboard](https://github.com/sunfounder/pm_dashboard) | `v2` | `8e98232` (2026-09-24) | Flask web UI and REST API, InfluxDB history |
+| [sunfounder/sf_rpi_status](https://github.com/sunfounder/sf_rpi_status) | `main` | `06e40b4` (2026-11-30) | System stats: CPU, memory, disk, network |
+
+All four are licensed GPL-2.0.
+
+## Software architecture
+
+`pironman5` itself is mostly glue:
+
+1. **Variant detection.** The case model is read from `/opt/pironman5/.variant`. If the file is missing or empty, the model is `base` (the standard Pironman 5). Each model in `pironman5/variants/products.py` lists the *modules* it has (`core`, `oled`, `ws2812`, `pwm_fan`, `gpio_fan`, `pi5_power_button`, ...). Each module adds *peripherals*, default config, and button event mappings.
+2. **Config.** The modules' defaults are merged with the variant's overrides and the user's `/opt/pironman5/config.json`, and the result is written back to that file.
+3. **Runtime.** `PMAuto` (from `pm_auto`) starts one asyncio "addon" per feature. Addons talk to each other over an in-process event bus (`data_changed`, `oled_wake_page_next`, `shutdown`, ...).
+4. **Web UI.** `PMDashboard` (from `pm_dashboard`) serves a pre-built React bundle and a REST API under `/api/v1.0/` (`get-config`, `set-config`, `get-history`, `get-log`, ...) with Flask on port 34001. History goes to a local InfluxDB.
+5. **Service.** `bin/pironman5.service` runs `pironman5 start` as **root**, ordered after `influxdb.service`.
+
+The installer (`install.sh`) creates a Python venv in `/opt/pironman5/venv`, installs the three libraries from git, installs a device-tree overlay, and adds udev rules (`bin/99-com.rules`) that give the `gpio`, `spi`, `i2c` and `input` groups access to those devices.
+
+We found no login on the dashboard's REST API, including `set-config`.
+
+### Standard Pironman 5 (`base`) module set
+
+```
+core, network_info, history, oled, ws2812, pwm_fan, gpio_fan, pi5_power_button
+```
+
+The Max adds `gpio_fan_led` (fan LED on GPIO 5). The Mini has no OLED or power-button module. The Pro Max has 18 LEDs with a custom position map.
+
+**Checking the model on the Pi:** with current versions, `cat /opt/pironman5/.variant`. The current installer always writes this file (`install.sh:653`). A missing file means an older install (see below), and then the file says nothing about the model.
+
+### Older versions (1.2.x)
+
+The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`). It differs from the current code:
+
+- **No Max support.** The Max was added on 2025-05-30 (`c131a3f`). 1.2.7 knows only the Pironman 5 and the Mini.
+- **Model detection from the HAT EEPROM**, not from a file. It reads `/proc/device-tree/hat*/product_id` and `product_ver` (hex) and builds a part number such as `0306V10`. The environment variable `PIRONMAN5_PART_NUMBER` overrides it. If neither is found, it assumes `0306V10`.
+
+  | Part number | Model |
+  |---|---|
+  | `0306V10` | Pironman 5, first revision |
+  | `0306V` + other version | Pironman 5, later revision (`PRODUCT_VERSION = "V2"`) |
+  | `0308…` | Pironman 5 Mini |
+
+- **Extra hardware on the later Pironman 5 revision**, not listed for the standard model in the current code:
+  - fan LED on **GPIO 5** (`gpio_fan_led: follow`, i.e. lit while the case fans run)
+  - vibration switch on **GPIO 26** (`vibration_switch_pull_up: False`), used to wake the OLED by tapping the case
+  - `oled_sleep` with `oled_sleep_timeout: 10`
+- **Default RGB brightness** is 50, not 100.
+- **Config file** is stored inside the installed package: `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json`, not `/opt/pironman5/config.json`.
+
+## Hardware, part by part
+
+### OLED display
+
+- **Chip:** SSD1306, 128×64, monochrome.
+- **Bus:** I2C bus 1 (`/dev/i2c-1`), address `0x3C` (`0x3D` is defined as an alternative).
+- **Driver:** `pm_auto/libs/ssd1306.py`, a copy of Adafruit's MIT-licensed driver, over `smbus2`. Frames are drawn with Pillow and pushed as a 1-bit buffer.
+- **Pages** (`pm_auto/addons/oled/pages/`): `mix` (CPU %, temperature, RAM, IP), `performance`, `ips`, `disk`, plus a `power_off` screen. The default order is `mix, performance, ips, disk`.
+- **Config keys:** `oled_enable`, `oled_rotation` (0/90/180/270), `oled_sleep_timeout` (seconds, 0–3600, default 10), `scroll_interval` (default 3 s), `oled_pages` (ordered list), `temperature_unit` (`C`/`F`).
+- **Behaviour:** redraws every 1 s; asks for IP addresses every 5 s; turns the display off after the sleep timeout and wakes on a button event.
+
+### RGB LEDs
+
+- **Chips:** 4× WS2812, GRB colour order (`rgb_led_count: 4`, `rgb_led_count_min: 4`). An RGB OUT header allows chaining more LEDs, in which case the count is raised.
+- **Bus:** SPI0 (`/dev/spidev0.0`), MOSI only. The WS2812 timing is produced by sending the bit pattern over SPI (`adafruit-circuitpython-neopixel-spi`), so no PWM or DMA is needed.
+- **Effects** (`pm_auto/addons/ws2812.py`), each one an async loop:
+  - `solid`: fixed colour, refreshed every 1 s.
+  - `breathing`: ramps 0→100→0 % over 200 steps, delay mapped from speed (0.1 s → 0.001 s per step).
+  - `flow` / `flow_reverse`: one LED lit, moving along `rgb_position`.
+  - `rainbow` / `rainbow_reverse`: hue spread over the LEDs, rotating.
+  - `hue_cycle`: all LEDs share one hue, rotating through 360°.
+- **Config keys:** `rgb_enable`, `rgb_color` (hex, default `#0a1aff`), `rgb_brightness` (0–100), `rgb_style` (default `breathing`), `rgb_speed` (0–100), `rgb_led_count`, `rgb_position` (physical order).
+- **Detail:** when RGB is disabled at startup, SPI is never opened, so the bus stays free for other devices.
+
+### Case fans (GPIO)
+
+- **Pin:** BCM GPIO 6, digital on/off (`gpio_fan_pin: 6`). No speed control.
+- **Library:** `RPi.GPIO`, or `rpi-lgpio` on the Pi 5 (the installer swaps it in).
+- **Control:** the fans follow a temperature *level* (0–4, see below). `gpio_fan_mode` sets the lowest level at which they run:
+
+  | `gpio_fan_mode` | Name | Fans on at level |
+  |---|---|---|
+  | 0 | Always On | ≥ 0 |
+  | 1 | Performance | ≥ 1 (LOW) |
+  | 2 | Cool | ≥ 2 (MEDIUM) |
+  | 3 | Balanced | ≥ 3 (HIGH) |
+  | 4 | Quiet | ≥ 4 (FULL) |
+
+### CPU fan (Pi 5 PWM fan)
+
+- The official Pi 5 4-pin fan is driven by the **kernel** `pwm-fan` driver, which is linked to the CPU thermal zone.
+- **Cooling device:** `/sys/class/thermal/cooling_device*/` where `type` is `pwm-fan`. `cur_state` is the speed step and `max_state` the highest step.
+  - The numbering is **not stable**. On Ubuntu 26.04 `cooling_device0` is a PCIe link-speed cooler, and writing fan levels to it changed the NVMe link speed. Always find the device by its `type`.
+- **Tachometer:** `/sys/devices/platform/cooling_fan/hwmon/hwmon*/fan1_input` (RPM).
+- **Presence check:** a `pwm-fan` cooling device exists *and* `/sys/devices/platform/cooling_fan` exists.
+- **SunFounder's behaviour:** on Raspberry Pi OS the kernel controls this fan and pm_auto only reads `cur_state` to drive the case fans from it. On Ubuntu, pm_auto writes `cur_state` itself. pm_auto clamps writes to 0–3, although the owner's Pi has `max_state` 4, so SunFounder never uses the top speed step.
+- **Who wins when user space writes `cur_state`:** the `step_wise` governor recalculates its target for the fan on each poll and writes it only when the target changes, i.e. when the temperature crosses a trip point. A value written from user space therefore stays until the next crossing, then the kernel overwrites it. This is how pm_auto's Ubuntu mode works, and it is a race with the kernel, not a takeover.
+- **Kernel curve:** set by `dtparam=fan_temp0=…`, `fan_temp0_hyst=…`, `fan_temp0_speed=…` (up to `fan_temp3`) in `/boot/firmware/config.txt`.
+
+### Temperature levels (fan curve)
+
+When the kernel does not own the fan, pm_auto reads `/sys/class/thermal/thermal_zone0/temp` once a second and moves one level up or down when the temperature leaves the current level's band. The overlapping bands give hysteresis:
+
+| Level | Name | Leave downwards below | Leave upwards above | Power |
+|---|---|---|---|---|
+| 0 | OFF | — | 50 °C | 0 % |
+| 1 | LOW | 45 °C | 60 °C | 30 % |
+| 2 | MEDIUM | 55 °C | 67.5 °C | 50 % |
+| 3 | HIGH | 62.5 °C | 75 °C | 70 % |
+| 4 | FULL | 70 °C | — | 100 % |
+
+These values are hard-coded in `pm_auto/addons/fan.py`. The web UI cannot change them.
+
+They are the **same as the Pi 5 kernel's own fan curve**. On the owner's Pi, `/sys/class/thermal/thermal_zone0/` holds:
+
+| Trip | Type | Temperature | Hysteresis | Fan step |
+|---|---|---|---|---|
+| 0 | `critical` | 110 °C | 0 | — (emergency shutdown) |
+| 1 | `active` | 50 °C | 5 °C | 1 |
+| 2 | `active` | 60 °C | 5 °C | 2 |
+| 3 | `active` | 67.5 °C | 5 °C | 3 |
+| 4 | `active` | 75 °C | 5 °C | 4 |
+
+The fan goes to step N when the temperature passes trip N, and back down when it falls below trip N minus the hysteresis. Values in sysfs are in millidegrees (`50000` = 50 °C).
+
+What can be changed at runtime:
+
+- `trip_point_N_temp` is **writable by root** (`-rw-r--r--`): the kernel was built with writable trips.
+- `trip_point_N_hyst` is **read-only**, so the hysteresis stays 5 °C unless changed at boot with `dtparam=fan_tempN_hyst=…` in `config.txt`.
+- `trip_point_N_type` and the `cdevN_trip_point` bindings are read-only.
+- Written values are lost on reboot.
+
+### Power button (Pi 5 built-in)
+
+- Read with `evdev` from the input device named `pwr_button`, key `KEY_POWER` (116).
+- pm_auto **grabs the device exclusively**, so systemd-logind does not see the press and does not shut down straight away. If the grab fails, it carries on without it.
+- Detected gestures: click, double click, long press 2 s, long press 5 s (and their releases).
+- **Default mapping** (base model):
+
+  | Gesture | Action |
+  |---|---|
+  | Click | Wake OLED / next page |
+  | Double click | Previous page |
+  | Long press | Show shutdown screen on the OLED |
+  | Long press released | Shut down |
+
+### Device-tree overlay
+
+`overlays/sunfounder-pironman5.dtbo`, installed into the firmware overlays and added to `config.txt`. Its readable strings show four fragments: two that set some node's `status` to `okay` (most likely I2C and SPI), and a `gpio-ir-receiver` on GPIO 13 (`rc-rc6-mce` keymap) with its pin setup. The IR receiver is out of scope for picontrol.
+
+### System stats
+
+`sf_rpi_status` reads CPU %, CPU and GPU temperature, memory, disks, network throughput and IP/MAC addresses, mostly from `/proc`, `/sys` and `psutil`. These feed the OLED pages and the dashboard.
+
+## Permissions
+
+| Resource | Device | Group in SunFounder's udev rules |
+|---|---|---|
+| GPIO | `/dev/gpiochip*`, `/dev/gpiomem*` | `gpio` |
+| SPI | `/dev/spidev0.0` | `spi` |
+| I2C | `/dev/i2c-1` | `i2c` |
+| Power button | `/dev/input/event*` | `input` |
+| Fan cooling device, thermal policy | `/sys/class/thermal/...` | root only |
+| Shutdown | logind / systemd | root, or a polkit rule |
+
+Everything except the thermal sysfs files and shutdown works for a normal user in those groups. SunFounder avoids the problem by running as root.
+
+## Things to check on the device
+
+- ~~The output of `cat /opt/pironman5/.variant`, to confirm the model.~~ Done: the file is missing because the Pi runs 1.2.7, and 1.2.7 has no Max support. The model is the standard Pironman 5.
+- ~~The HAT revision.~~ Done: `product_id` is `0x0132` (306) and `product_ver` is `0x000a` (10), so the part number is **`0306V10`**, the first revision. It has no fan LED and no vibration switch.
+
+## The owner's Pi
+
+| Item | Value |
+|---|---|
+| Model | Pironman 5, first revision (`0306V10`) |
+| SunFounder software | pironman5 1.2.7 in `/opt/pironman5/venv`, Python 3.11 |
+| Config file | `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json` |
+
+Its current settings:
+
+```json
+{
+    "system": {
+        "data_interval": 1,
+        "rgb_color": "#0a1aff",
+        "rgb_brightness": 26,
+        "rgb_style": "rainbow",
+        "rgb_speed": 36,
+        "rgb_enable": false,
+        "rgb_led_count": 4,
+        "temperature_unit": "C",
+        "oled_enable": false,
+        "oled_rotation": 0,
+        "oled_disk": "total",
+        "oled_network_interface": "eth0",
+        "gpio_fan_pin": 6,
+        "gpio_fan_mode": 3
+    }
+}
+```
+
+What they mean:
+
+- **LEDs and OLED are both switched off** (`rgb_enable: false`, `oled_enable: false`). When last on, the LEDs were set to a rainbow at 26 % brightness and speed 36.
+- **Case fans are in mode 3, Balanced:** they run only at level 3 (HIGH) or above, which the default curve reaches when the CPU passes 67.5 °C.
+- `oled_disk: total` and `oled_network_interface: eth0` are OLED options from the older pm_auto. They choose which disk and which network interface the OLED shows. The current code has no such options.
+- ~~`max_state` of the `pwm-fan` cooling device.~~ Done: `cooling_device0` is `pwm-fan`, `max_state` 4, `cur_state` 0 at the time.
+- ~~Thermal policies.~~ Done: `policy` is `step_wise` and `available_policies` lists **only** `step_wise`. The `user_space` governor is not built into this kernel, so D5's first plan cannot work.
+- ~~Which gpiochip is the RP1 header.~~ Done: **`gpiochip15`**, label `pinctrl-rp1`, 54 lines. The other chips (`gpiochip11`–`14`, `gpio-brcmstb@…`) belong to the SoC itself. The number is neither 0 nor 4, which confirms that the chip must be found by its label.
+- ~~Whether the thermal zone's trip points can be written at runtime.~~ Done: trip temperatures are writable by root, hysteresis is not (see "Temperature levels").
+- The SPI clock and bit encoding that `neopixel_spi` uses, to copy in Go.
+- That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.

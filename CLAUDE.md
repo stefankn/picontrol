@@ -1,0 +1,42 @@
+# picontrol
+
+A replacement for SunFounder's Pironman 5 software: one Go service, with an embedded Svelte web UI, that controls the case's OLED display, RGB LEDs and fans on a Raspberry Pi 5.
+
+## Read first
+
+- `docs/research.md`: how the SunFounder software and the case hardware work, plus everything verified on the owner's Pi.
+- `docs/decisions.md`: the decisions (D1–D12), each marked Decided or Proposed, and the open questions.
+
+Decided items are settled with the owner; don't reopen them without a new reason. Proposed items can still change. When a decision changes or a new one is made, update `docs/decisions.md`. When a new fact about the hardware is found, add it to `docs/research.md`.
+
+## Status
+
+- Research and design are done. **No code has been written yet.**
+- Next steps, in order:
+  1. Go project skeleton (layout in D3) and the config package (D8).
+  2. Hardware drivers: case fans (GPIO), CPU fan trip points (D5), WS2812 LEDs over SPI, OLED, power button.
+  3. HTTP API and WebSocket (D6).
+  4. Svelte UI (D4).
+  5. systemd unit, udev/polkit rules, install script (D7, D9).
+- Still to look up before writing the LED driver: the SPI clock and bit encoding used by `adafruit-circuitpython-neopixel-spi`.
+
+## The target device
+
+Confirmed on the device: Pironman 5, first revision (HAT part number `0306V10`), Raspberry Pi 5, SunFounder pironman5 1.2.7 still installed. Details are in `docs/research.md` under "The owner's Pi".
+
+Development happens on a Mac; this machine can't reach the Pi. To check something on the device, give the owner a read-only command to run and paste back. Ask before suggesting anything that changes the Pi.
+
+## Build constraints
+
+- Cross-compile for the Pi: `GOOS=linux GOARCH=arm64 CGO_ENABLED=0`. Pure Go libraries only (D3, D12).
+- The Svelte build (`web/dist`) is embedded with `//go:embed` (D4).
+- Don't copy code from the SunFounder repositories: they are GPL-2.0 and picontrol's license is still open (D10). Use them only to learn how the hardware behaves.
+
+## SunFounder sources
+
+The research was done against these repositories; the commits are listed in `docs/research.md`. Clone them into a temporary directory when needed, never into this project:
+
+- https://github.com/sunfounder/pironman5 (branch `v1`; version 1.2.7, as installed on the Pi, is commit `3b64a13`)
+- https://github.com/sunfounder/pm_auto (branch `v2`): the hardware drivers
+- https://github.com/sunfounder/pm_dashboard (branch `v2`): their web UI
+- https://github.com/sunfounder/sf_rpi_status (branch `main`): system stats
