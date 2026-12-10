@@ -1,0 +1,111 @@
+<p align="center">
+  <img src="docs/assets/icon.svg" width="128" height="128" alt="picontrol icon: a case with a display, a fan and four RGB LEDs">
+</p>
+
+<h1 align="center">picontrol</h1>
+
+<p align="center">
+  A small, single-binary replacement for the Pironman 5 case software on the Raspberry Pi 5.
+</p>
+
+---
+
+picontrol drives the hardware of the [Pironman 5](https://www.sunfounder.com/products/pironman-5) case: the OLED display, the RGB LEDs, the case fans, the CPU fan curve and the power button. It is one Go binary with an embedded web UI. There is no Python, no virtualenv and no database to install.
+
+> **Status: early development.** The config package and the read-only hardware status are done; the drivers that control the hardware and the web UI are still being written. It does not replace the SunFounder software yet.
+
+This is an unofficial project. It isn't affiliated with or endorsed by SunFounder.
+
+## Goals
+
+- **One binary.** A statically linked `linux/arm64` executable, a systemd unit and a JSON config file.
+- **Your fan curve.** Set the four CPU fan temperatures yourself. picontrol writes them to the kernel's thermal trip points, so the kernel keeps controlling the fan even if picontrol stops. The case fans follow the same steps.
+- **Live changes.** Settings changed in the web UI apply at once, without a restart.
+- **Least privilege.** It runs as its own user, not as root. Only the thermal trip point files are made writable for it.
+- **Web UI** with these screens:
+  - **Status:** temperatures, fan speeds, CPU, memory, disk and IP addresses.
+  - **Fan:** curve editor and case fan mode.
+  - **LEDs:** colour, effect, speed and brightness.
+  - **Display:** pages, rotation and sleep timeout.
+  - **System:** button actions, reboot and shutdown.
+
+## Supported hardware
+
+- Raspberry Pi 5 with the official 4-pin fan, or a compatible one.
+- Pironman 5, standard model. The first revision (`0306V10`) is the one tested. Later revisions add a fan LED and a vibration switch; picontrol detects them from the HAT's EEPROM.
+
+| Part | Connection |
+|---|---|
+| SSD1306 OLED, 128×64 | I2C bus 1, `0x3C` |
+| 4× WS2812 RGB LEDs | SPI0, MOSI |
+| Case fans (on/off) | GPIO 6 |
+| CPU fan | kernel `pwm-fan`, through sysfs |
+| Power button | evdev, `pwr_button` |
+
+The Pironman 5 Max, Mini, Pro Max, UPS and NAS models are not supported yet. Pins and addresses are config values, so they can be added later.
+
+## Try it
+
+You need Go 1.27 or later on the machine you build on.
+
+```sh
+make build-pi        # bin/picontrol for linux/arm64
+scp bin/picontrol <pi>:/tmp/picontrol
+ssh <pi> /tmp/picontrol probe -watch 1s
+```
+
+`probe` prints what picontrol finds on the Pi:
+
+- the HAT revision;
+- the thermal zone and its trip points;
+- the CPU fan's step and RPM.
+
+It only reads, needs no root, and can run alongside the SunFounder service.
+
+```
+HAT:          0306V10 (product_id 306, product_ver 10)
+Fan LED:      not on this revision
+Vibration:    not on this revision
+Thermal zone: thermal_zone0
+Trips:
+  0  critical   110.0 °C  hyst 0.0 °C
+  1  active      50.0 °C  hyst 5.0 °C
+  2  active      60.0 °C  hyst 5.0 °C
+  3  active      67.5 °C  hyst 5.0 °C
+  4  active      75.0 °C  hyst 5.0 °C
+CPU fan:      cooling_device0, max_state 4
+20:18:04  temp 52.6 °C  step 1  rpm 3120
+```
+
+## Development
+
+```sh
+make vet test    # go vet, and tests with the race detector
+make build       # for the development machine
+make build-pi    # GOOS=linux GOARCH=arm64 CGO_ENABLED=0
+```
+
+The project uses pure Go libraries only, so the binary cross-compiles without a C toolchain.
+
+```
+cmd/picontrol/      main, and the probe command
+internal/config/    load, validate and save the config; notify subscribers
+internal/hw/        hardware drivers
+internal/control/   fan curve, LED effects, OLED pages, button actions (planned)
+internal/web/       HTTP API, WebSocket, embedded UI (planned)
+web/                Svelte source (planned)
+docs/               research and design decisions
+```
+
+The config file is `/etc/picontrol/config.json`. It has one section per part: `server`, `hardware`, `fan`, `leds`, `oled` and `button`. Keys missing from the file take their default values.
+
+### Background
+
+- [docs/research.md](docs/research.md): how the SunFounder software and the case hardware work.
+- [docs/decisions.md](docs/decisions.md): the design decisions and the open questions.
+
+picontrol is a clean implementation. The SunFounder repositories (GPL-2.0) were used to learn how the hardware behaves; no code was copied from them.
+
+## License
+
+Not chosen yet.
