@@ -101,10 +101,16 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
   - The data is sent with a reset of 80 µs of zero bytes both before and after it: `round(freq * 80e-6 / 8)` = 64 bytes at 6.4 MHz. The leading reset is there because MOSI may rest high.
   - The bit patterns are fixed. The reset length uses the requested clock, because Blinka's `frequency` returns the requested value, not the one the kernel actually set.
   - Not yet known: the clock the Pi 5's RP1 SPI really runs at for a 6.4 MHz request, since it divides its own clock. A somewhat lower clock still fits the WS2812 timing.
+- **picontrol on the owner's Pi** (2026-12-11, with `pironman5` stopped):
+  - A solid red at brightness 50 stayed steady and the right colour: the GRB order, bit patterns, clock and reset all work.
+  - Rainbow, breathing and flow ran too. The slight flicker seen then came from SunFounder's service writing to the same device (see "Detail" above).
+  - `/dev/spidev0.0` is `crw-rw---- root spi`, and spidev's `bufsiz` is 4096.
+  - The reset is 300 µs (WS2812B datasheet: at least 280 µs) instead of neopixel_spi's 80 µs. Not needed to fix anything seen, but in spec.
 
 ### Case fans (GPIO)
 
-- **Pin:** BCM GPIO 6, digital on/off (`gpio_fan_pin: 6`). No speed control.
+- **Pin:** BCM GPIO 6, digital on/off (`gpio_fan_pin: 6`), **high = on** (seen on the owner's Pi). No speed control.
+- **RGB in the fans:** the case fans have their own LEDs, which cycle through colours by themselves whenever the fans have power. They have no data line, so they can only be switched on and off together with the fans. Don't mistake them for the WS2812 LEDs when testing.
 - **Library:** `RPi.GPIO`, or `rpi-lgpio` on the Pi 5 (the installer swaps it in).
 - **Control:** the fans follow a temperature *level* (0–4, see below). `gpio_fan_mode` sets the lowest level at which they run:
 
@@ -257,5 +263,5 @@ What they mean:
   - In mode 0, picontrol requested line 6 driven high: `pinctrl get 6` showed `op dh pn | hi`. While running, `probe` showed the line as an output used by `picontrol-case-fans`.
   - After SIGINT, picontrol set the line high and released it. A second later the pin was still `op dh`: **on the Pi 5, a released line keeps its last value**, and doesn't go back to an input.
   - In mode 4 at about 39 °C (step 0), picontrol switched the fans off within a second (`case fans off step=0 mode=4`).
-- Still to confirm by ear: that high means the fans run. The owner's pin readings while SunFounder held the fans off (`pinctrl get 5,6`) were not taken.
+- ~~That high means the fans run.~~ Done: after picontrol exits with GPIO 6 high, the case fans run and their RGB LEDs light up.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.
