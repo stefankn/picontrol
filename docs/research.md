@@ -278,4 +278,10 @@ What they mean:
   - logind has no overrides (every `Handle*` line in `logind.conf` is commented out), so its defaults apply: **`HandlePowerKey=poweroff`**, `HandlePowerKeyLongPress=ignore`, `PowerKeyIgnoreInhibited=no`. Without a grab, one short press shuts the Pi down.
   - `fuser`: `systemd-logind` and `thd` (triggerhappy, user `nobody`) hold every event node open, but neither grabs it. picontrol's `EVIOCGRAB` should succeed and hide the presses from both.
   - polkit is version 122, so rules are JavaScript `.rules` files. `ls` of `/etc/polkit-1/rules.d/` and `/usr/share/polkit-1/rules.d/` printed nothing, with errors hidden. That leaves open whether the directories are empty, missing or unreadable for a normal user; on Debian `/etc/polkit-1/rules.d` is normally readable by root and `polkitd` only.
+- ~~Whether picontrol's power button driver works.~~ Done on 2026-12-11, run as root with SunFounder's service stopped:
+  - `probe` showed `pwr_button at /dev/input/event0, readable`, and the service logged `power button opened`.
+  - Clicks paged the OLED, a double click went back, a 2 s hold showed "POWER OFF", and the release did nothing while `long_press_released` was `none`. **No press powered the Pi off**, so the grab keeps the presses from systemd-logind.
+  - `fuser` listed picontrol beside systemd-logind and thd: they keep the node open but get no events while the grab is held.
+  - Ctrl-C ended picontrol within a second, so closing the device does end the blocked `Read`.
+  - With the default mapping, a long press and release shut the Pi down cleanly (`systemctl poweroff`, as root).
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.
