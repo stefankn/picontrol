@@ -1,11 +1,31 @@
 <script lang="ts">
   import { Thermometer, Fan, Wind, Cpu, MemoryStick, HardDrive, Usb, Wifi, EthernetPort } from '@lucide/svelte';
+  import FanHistory from '../lib/FanHistory.svelte';
+  import { history } from '../lib/history.svelte';
   import { live } from '../lib/live.svelte';
+  import TimeChart from '../lib/TimeChart.svelte';
   import { bytes, percent, temperature } from '../lib/units';
 
   const s = $derived(live.status);
   const unit = $derived(live.config!.temperature_unit);
   const fan = $derived(s?.cpu_fan);
+  const h = $derived(history.data);
+  const gap = $derived(3 * h.interval_s);
+  const windows = [
+    { s: 300, label: '5 min' },
+    { s: 900, label: '15 min' },
+    { s: 3600, label: '1 h' },
+  ];
+  let span = $state(900);
+
+  /** The RPM axis: up to the fastest speed in the hour, in thousands. */
+  const rpmMax = $derived(Math.max(1000, Math.ceil(Math.max(0, ...h.fan_rpm.map((r) => r ?? 0)) / 1000) * 1000));
+  const rpmTicks = $derived.by(() => {
+    const step = rpmMax > 4000 ? 2000 : 1000;
+    const out: number[] = [];
+    for (let v = 0; v <= rpmMax; v += step) out.push(v);
+    return out;
+  });
   const diskIcon = { nvme: HardDrive, usb: Usb, sd: MemoryStick } as Record<string, typeof Fan>;
 </script>
 
@@ -89,6 +109,58 @@
         {:else}
           <div class="text-sm opacity-70">No network address.</div>
         {/each}
+      </div>
+    </div>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm mt-4">
+    <div class="card-body p-4 gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="card-title text-base flex-1">History</h2>
+        <div class="join">
+          {#each windows as w}
+            <button class="btn btn-sm join-item" class:btn-active={span === w.s} onclick={() => (span = w.s)}>
+              {w.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+      <FanHistory {span} {unit} maxStep={fan?.max_step ?? 4} />
+      <div class="grid md:grid-cols-2 gap-4">
+        <div>
+          <div class="text-sm mb-1">CPU fan speed</div>
+          <TimeChart
+            label="CPU fan speed in rpm"
+            times={h.time}
+            {span}
+            {gap}
+            min={0}
+            max={rpmMax}
+            ticks={rpmTicks}
+            format={(v) => (v === 0 ? '0' : `${v / 1000}k`)}
+            series={[{ label: 'rpm', values: h.fan_rpm, class: 'stroke-secondary' }]}
+          />
+        </div>
+        <div>
+          <div class="flex flex-wrap gap-x-4 text-sm mb-1">
+            <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-primary"></span>CPU</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-accent"></span>Memory</span>
+          </div>
+          <TimeChart
+            label="CPU and memory use in percent"
+            times={h.time}
+            {span}
+            {gap}
+            min={0}
+            max={100}
+            ticks={[0, 50, 100]}
+            format={(v) => `${v}%`}
+            series={[
+              { label: 'cpu', values: h.cpu_percent, class: 'stroke-primary' },
+              { label: 'memory', values: h.memory_percent, class: 'stroke-accent' },
+            ]}
+          />
+        </div>
       </div>
     </div>
   </div>

@@ -1,4 +1,5 @@
 import { getInfo, getUpdate } from './api';
+import { history } from './history.svelte';
 import type { Config, Info, Status, UpdateState, WSMessage } from './types';
 
 /**
@@ -47,18 +48,23 @@ class Live {
       // every connect.
       getInfo().then((i) => (this.info = i)).catch(() => {});
       this.#fetchUpdate();
+      history.load();
       if (this.expectingRestart !== 'poweroff') {
         this.expectingRestart = null;
       }
     };
     ws.onmessage = (ev) => {
       const m: WSMessage = JSON.parse(ev.data);
-      if (m.type === 'status') this.status = m.status;
+      if (m.type === 'status') {
+        this.status = m.status;
+        history.add(m.status);
+      }
       else if (m.type === 'config') this.config = m.config;
     };
     ws.onclose = () => {
       if (this.#ws !== ws) return;
       this.connected = false;
+      history.disconnected();
       setTimeout(() => this.#connect(), this.#retry);
       this.#retry = Math.min(this.#retry * 2, 5000);
     };

@@ -1,4 +1,4 @@
-import type { Config, FieldError, Info, Patch, UpdateState } from './types';
+import type { Config, FieldError, History, Info, Patch, UpdateState } from './types';
 
 /** An error answer from the API. fields lists invalid config values. */
 export class APIError extends Error {
@@ -35,6 +35,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const getInfo = () => call<Info>('GET', 'info');
 export const getUpdate = () => call<UpdateState>('GET', 'update');
+/** The status samples of the last hour, those at or after from (unix seconds) if given. */
+export const getHistory = (from?: number) => call<History>('GET', 'history' + (from === undefined ? '' : `?from=${from}`));
 export const getConfig = () => call<Config>('GET', 'config');
 export const patchConfig = (patch: Patch) => call<Config>('PATCH', 'config', patch);
 export const system = (action: 'poweroff' | 'reboot' | 'restart') =>

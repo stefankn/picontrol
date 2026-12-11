@@ -18,7 +18,7 @@ The choices made for picontrol, our replacement for SunFounder's Pironman 5 soft
 | D8 | One JSON config file, applied live | Proposed |
 | D9 | Replace the SunFounder service, don't run beside it | Decided |
 | D10 | Clean implementation, no copied GPL code; MIT license | Decided |
-| D11 | Short in-memory history, no InfluxDB | Proposed |
+| D11 | Short in-memory history, no InfluxDB | Decided |
 | D12 | Go libraries | Proposed |
 | D13 | Releases built by GitHub Actions from `v*` tags | Decided |
 | D14 | Updates with `picontrol update` | Proposed |
@@ -213,11 +213,17 @@ Why MIT: its "as is", no-liability clause covers the README's disclaimer, it add
 
 ## D11. Short in-memory history, no InfluxDB
 
-**Status:** Proposed
+**Status:** Decided with the owner. Built; not yet seen on the Pi.
 
-A ring buffer of about one hour of samples (temperature, fan level, RPM, CPU, RAM) at 1 s resolution, held in memory, for the charts in the UI. It is lost on restart. Longer history (SQLite or an export to Prometheus) can be added later if wanted.
+A ring buffer of one hour of samples at 1 s, held in memory (`internal/history`, 3600 samples, about 100 KB) and lost on restart. Agreed with the owner:
 
-Not part of step 3 (agreed with the owner): the API sends only the current status for now. The 1 s sampler in `internal/web` (`hub.go`) is where the ring buffer would be filled.
+- **What:** CPU temperature, the CPU fan's step and RPM, CPU %, memory %, and whether the case fans are on. Disks and IPs are left out: they hardly change.
+- **How long:** one hour, a constant, not a config key.
+- **Filled by** the hub's 1 s sampler (`internal/web/hub.go`), so nothing else reads the hardware.
+- **API:** `GET /api/history?from=&to=` (unix seconds, both optional) answers one array per value, oldest first, with `interval_s`. The time range and `interval_s` let a coarser or longer store answer through the same route later. The UI fetches it on every WebSocket connect (only what it missed after a reconnect) and adds each `status` message itself; there is no new WebSocket message.
+- **UI:** plain SVG charts, no chart library (`web/src/lib/TimeChart.svelte`). The Status screen has a History card (5 min, 15 min, 1 h): temperature with the fan step and case fans under it, the fan's RPM, CPU and memory. The Fan screen shows the last 15 minutes of temperature against the curve's trip points.
+
+**Later, if wanted:** a longer history, as a coarser in-memory ring (such as 1-minute averages for 24 h) or SQLite, behind the same route. Prometheus would be a separate `GET /metrics` with the current values, next to this buffer, not in place of it; the D6 Host check has to let a scraper through.
 
 ## D12. Go libraries
 

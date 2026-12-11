@@ -7,6 +7,7 @@ type Schemas = components['schemas'];
 
 export type Config = Schemas['Config'];
 export type Status = Schemas['Status'];
+export type History = Schemas['History'];
 export type Disk = Schemas['Disk'];
 export type IP = Schemas['IP'];
 export type Allowed = Schemas['Allowed'];

@@ -143,6 +143,38 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Status" }
         "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/history:
+    get:
+      tags: [status]
+      operationId: getHistory
+      summary: The status samples of the last hour
+      description: >
+        The samples picontrol keeps in memory (D11): one per `interval_s`
+        for the last hour, lost on restart. One array per value, all of the
+        same length and oldest first; `time[i]` belongs to the i-th entry of
+        every other array. A step between two times longer than
+        `interval_s` is a gap, such as a restart.
+      parameters:
+        - name: from
+          in: query
+          description: Only samples at or after this time, in unix seconds.
+          schema: { type: integer, format: int64 }
+        - name: to
+          in: query
+          description: Only samples at or before this time, in unix seconds.
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: The samples.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/History" }
+        "400":
+          description: "`from` or `to` isn't an integer, or `from` is after `to`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
   /api/system/{action}:
     post:
       tags: [system]
@@ -441,6 +473,36 @@ components:
       type: object
       additionalProperties: true
 
+    History:
+      type: object
+      required: [interval_s, time, temperature_c, cpu_percent, memory_percent, fan_step, fan_rpm, case_fans_on]
+      properties:
+        interval_s: { type: number, description: The time between two samples, in seconds. }
+        time:
+          description: When each sample was taken, in unix seconds.
+          type: array
+          items: { type: integer, format: int64 }
+        temperature_c:
+          description: CPU temperature in °C.
+          type: array
+          items: { type: [number, "null"] }
+        cpu_percent:
+          type: array
+          items: { type: [number, "null"] }
+        memory_percent:
+          type: array
+          items: { type: [number, "null"] }
+        fan_step:
+          description: The CPU fan's step.
+          type: array
+          items: { type: [integer, "null"] }
+        fan_rpm:
+          description: The CPU fan's speed.
+          type: array
+          items: { type: [integer, "null"] }
+        case_fans_on:
+          type: array
+          items: { type: [boolean, "null"] }
     Status:
       type: object
       required: [time, temperature_c, cpu_fan, case_fans, cpu_percent, memory, disks, ips]

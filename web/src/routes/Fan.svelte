@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FanHistory from '../lib/FanHistory.svelte';
   import { ConfigForm } from '../lib/form.svelte';
   import { live } from '../lib/live.svelte';
   import SaveBar from '../lib/SaveBar.svelte';
@@ -93,6 +94,14 @@
           </fieldset>
         {/each}
       </div>
+    </div>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body p-4 gap-3">
+      <h2 class="card-title text-base">Last 15 minutes</h2>
+      <p class="text-sm opacity-70">The temperature against the steps above, and what the fans did.</p>
+      <FanHistory span={900} {unit} {trips} maxStep={live.status?.cpu_fan.max_step ?? 4} />
     </div>
   </div>
 

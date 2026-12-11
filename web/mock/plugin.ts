@@ -112,7 +112,7 @@ export function mockBackend(): Plugin {
   const send = (ws: WebSocket, m: Obj) => ws.send(JSON.stringify(m));
   const broadcast = (m: Obj) => clients.forEach((ws) => send(ws, m));
 
-  function status(): Obj {
+  function status(at = Date.now()): Obj {
     temp = Math.min(85, Math.max(38, temp + (Math.random() - 0.5) * 1.5));
     cpu = Math.min(100, Math.max(1, cpu + (Math.random() - 0.5) * 8));
     const trips = (config.fan as any).trips_c as number[];
@@ -120,7 +120,7 @@ export function mockBackend(): Plugin {
     const mem = 8 * 2 ** 30;
     const used = mem * (0.22 + Math.random() * 0.02);
     return {
-      time: new Date().toISOString(),
+      time: new Date(at).toISOString(),
       temperature_c: Math.round(temp * 20) / 20,
       cpu_fan: { present: true, step, max_step: 4, rpm: [0, 2100, 3400, 4600, 5900][step] + Math.round(Math.random() * 60) },
       case_fans: { on: step >= (config.fan as any).case_fan_mode },
@@ -134,6 +134,32 @@ export function mockBackend(): Plugin {
         { interface: 'eth0', addr: '192.168.1.42', wifi: false },
         { interface: 'wlan0', addr: '192.168.1.43', wifi: true },
       ],
+    };
+  }
+
+  // The last hour of statuses, like internal/history: filled once a second,
+  // emptied by a restart, and prefilled so the charts have something to show.
+  const KEEP = 3600;
+  let past: Obj[] = [];
+  for (let i = KEEP - 1; i > 0; i--) past.push(status(Date.now() - i * 1000));
+  let latest = status();
+  past.push(latest);
+
+  function historyAnswer(from: number, to: number): Obj {
+    const sel = past.filter((st) => {
+      const t = Math.floor(Date.parse(st.time as string) / 1000);
+      return t >= from && t <= to;
+    });
+    const tenth = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
+    return {
+      interval_s: 1,
+      time: sel.map((st) => Math.floor(Date.parse(st.time as string) / 1000)),
+      temperature_c: sel.map((st) => tenth(st.temperature_c as number)),
+      cpu_percent: sel.map((st) => tenth(st.cpu_percent as number)),
+      memory_percent: sel.map((st) => tenth((st.memory as Obj).percent as number)),
+      fan_step: sel.map((st) => (st.cpu_fan as Obj).step),
+      fan_rpm: sel.map((st) => (st.cpu_fan as Obj).rpm),
+      case_fans_on: sel.map((st) => (st.case_fans as Obj).on),
     };
   }
 
@@ -160,11 +186,15 @@ export function mockBackend(): Plugin {
           clients.add(ws);
           ws.on('close', () => clients.delete(ws));
           send(ws, { type: 'config', config });
-          send(ws, { type: 'status', status: status() });
+          send(ws, { type: 'status', status: latest });
         });
       });
       const timer = setInterval(() => {
-        if (clients.size) broadcast({ type: 'status', status: status() });
+        if (Date.now() < down) return; // restarting: no samples, a gap in the charts
+        latest = status();
+        past.push(latest);
+        if (past.length > KEEP) past.shift();
+        broadcast({ type: 'status', status: latest });
       }, 1000);
       server.httpServer?.on('close', () => clearInterval(timer));
 
@@ -179,7 +209,17 @@ export function mockBackend(): Plugin {
             ? { current: 'mock', checked: true, latest: 'v9.9.9', available: true, url: 'https://github.com/stefankn/picontrol/releases' }
             : { current: 'mock', checked: false, available: false });
         }
-        if (req.method === 'GET' && path === '/status') return json(res, 200, status());
+        if (req.method === 'GET' && path === '/status') return json(res, 200, latest);
+        if (req.method === 'GET' && path === '/history') {
+          const q = new URL(req.url ?? '', 'http://mock').searchParams;
+          const num = (name: string, def: number) => (q.has(name) ? Number(q.get(name)) : def);
+          const from = num('from', -Infinity);
+          const to = num('to', Infinity);
+          if (!Number.isInteger(from) && from !== -Infinity) return json(res, 400, { error: 'from must be unix seconds' });
+          if (!Number.isInteger(to) && to !== Infinity) return json(res, 400, { error: 'to must be unix seconds' });
+          if (from > to) return json(res, 400, { error: 'from is after to' });
+          return json(res, 200, historyAnswer(from, to));
+        }
         if (req.method === 'GET' && path === '/openapi.yaml') {
           // Read on every request, so the docs page shows edits to the spec.
           const spec = readFileSync(new URL('../../internal/web/openapi.yaml', import.meta.url), 'utf8');
@@ -210,6 +250,7 @@ export function mockBackend(): Plugin {
           const ms = { restart: 3000, reboot: 15000, poweroff: 60000 }[m[1]]!;
           setTimeout(() => {
             down = Date.now() + ms;
+            if (m[1] === 'restart') past = []; // picontrol's history lives in memory
             clients.forEach((ws) => ws.terminate());
           }, 300);
           return json(res, 202, { status: m[1] === 'restart' ? 'restarting' : m[1] + ' started' });

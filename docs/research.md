@@ -248,6 +248,7 @@ What works with picontrol on it (with `pironman5` stopped and disabled):
 - the web UI, served from the binary;
 - a release tarball from GitHub Actions: `sha256sum -c` passes and `picontrol version` prints the tag;
 - `install.sh`: the unit is enabled and active, `grant-trips` exits 0, the process runs as `picontrol`, and `config.txt` ends with `[all]`, a `# picontrol` comment, `dtparam=i2c_arm=on` and `dtparam=spi=on`;
+- picontrol coming up by itself after a reboot, with `pironman5` still disabled;
 - a long press and release shutting the Pi down cleanly with `systemctl poweroff`, as root;
 - `picontrol update`: `-check` works without root, and the update downloads the release, checks it, runs its `install.sh` over the existing install, and keeps the config;
 - the OpenAPI spec at `/api/openapi.yaml` and Swagger UI at `/api-docs.html`.
@@ -257,7 +258,6 @@ What works with picontrol on it (with `pironman5` stopped and disabled):
 - The fan's RPM at higher steps, and a written curve changing the fan's step.
 - The clock the Pi 5's RP1 SPI really runs at for a 6.4 MHz request, since it divides its own clock. A somewhat lower clock still fits the WS2812 timing.
 - Power-off and reboot as `picontrol` through the polkit rule, from the UI and the button.
-- picontrol coming up after a reboot, with `pironman5` still disabled.
 - `uninstall.sh`.
 - The rollback of `picontrol update` after a failed `install.sh`, and `-version` to go back to an older release.
 - That I2C and SPI stay on after the SunFounder overlay is removed.

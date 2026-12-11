@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/stefankn/picontrol/internal/config"
+	"github.com/stefankn/picontrol/internal/history"
 )
 
 // message is what the WebSocket sends: {"type": "status", "status": ...}
@@ -21,8 +22,9 @@ type message struct {
 	Config *config.Config `json:"config,omitempty"`
 }
 
-// hub samples the status every Interval, keeps the latest, and sends it
-// and every config change to the WebSocket clients.
+// hub samples the status every Interval, keeps the latest and the last hour
+// (D11), and sends each sample and every config change to the WebSocket
+// clients.
 type hub struct {
 	collect  func() Status
 	store    *config.Store
@@ -30,6 +32,8 @@ type hub struct {
 	// writeTimeout is how long a client may take to accept a message
 	// before it is dropped.
 	writeTimeout time.Duration
+
+	history *history.Ring
 
 	mu      sync.Mutex
 	latest  Status
@@ -53,6 +57,7 @@ func newHub(collect func() Status, store *config.Store, interval time.Duration) 
 		store:        store,
 		interval:     interval,
 		writeTimeout: 5 * time.Second,
+		history:      history.NewRing(),
 		clients:      map[*client]struct{}{},
 	}
 }
@@ -82,6 +87,7 @@ func (h *hub) sample() Status {
 	h.mu.Lock()
 	h.latest, h.sampled = st, true
 	h.mu.Unlock()
+	h.history.Add(toSample(st))
 	return st
 }
 

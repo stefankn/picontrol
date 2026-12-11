@@ -148,6 +148,7 @@ func (s *Server) apiRoutes() []route {
 		{"GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, s.hub.status())
 		}},
+		{"GET /api/history", s.history},
 		{"POST /api/system/{action}", s.system},
 		{"GET /api/ws", s.hub.serveWS},
 		{"GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {

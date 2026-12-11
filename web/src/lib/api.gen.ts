@@ -87,6 +87,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The status samples of the last hour
+         * @description The samples picontrol keeps in memory (D11): one per `interval_s` for the last hour, lost on restart. One array per value, all of the same length and oldest first; `time[i]` belongs to the i-th entry of every other array. A step between two times longer than `interval_s` is a gap, such as a restart.
+         */
+        get: operations["getHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/{action}": {
         parameters: {
             query?: never;
@@ -314,6 +334,21 @@ export interface components {
         /** @description A JSON merge patch (RFC 7396) of `Config`: any subset of its keys. null removes a key, which restores its default. */
         ConfigPatch: {
             [key: string]: unknown;
+        };
+        History: {
+            /** @description The time between two samples */
+            interval_s: number;
+            /** @description When each sample was taken, in unix seconds. */
+            time: number[];
+            /** @description CPU temperature in °C. */
+            temperature_c: (number | null)[];
+            cpu_percent: (number | null)[];
+            memory_percent: (number | null)[];
+            /** @description The CPU fan's step. */
+            fan_step: (number | null)[];
+            /** @description The CPU fan's speed. */
+            fan_rpm: (number | null)[];
+            case_fans_on: (boolean | null)[];
         };
         Status: {
             /** Format: date-time */
@@ -570,6 +605,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Status"];
+                };
+            };
+            421: components["responses"]["MisdirectedRequest"];
+        };
+    };
+    getHistory: {
+        parameters: {
+            query?: {
+                /** @description Only samples at or after this time, in unix seconds. */
+                from?: number;
+                /** @description Only samples at or before this time, in unix seconds. */
+                to?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The samples. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["History"];
+                };
+            };
+            /** @description `from` or `to` isn't an integer, or `from` is after `to`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             421: components["responses"]["MisdirectedRequest"];
