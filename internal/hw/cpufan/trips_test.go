@@ -2,6 +2,7 @@ package cpufan
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -210,5 +211,39 @@ func TestRestoreWithoutSave(t *testing.T) {
 	}
 	if err := f.RestoreOriginal(filepath.Join(t.TempDir(), OriginalFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("err = %v, want not-exist", err)
+	}
+}
+
+func TestGrantTrips(t *testing.T) {
+	root := fakePi(t)
+	f, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := f.GrantTrips(os.Getgid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{1, 2, 3, 4}; !slices.Equal(done, want) {
+		t.Errorf("granted %v, want %v", done, want)
+	}
+	z := filepath.Join(root, "sys/class/thermal/thermal_zone0")
+	for i, want := range []os.FileMode{0o644, 0o664, 0o664, 0o664, 0o664} {
+		fi, err := os.Stat(filepath.Join(z, fmt.Sprintf("trip_point_%d_temp", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fi.Mode().Perm(); got != want {
+			t.Errorf("trip_point_%d_temp mode %v, want %v", i, got, want)
+		}
+	}
+	for i := range 5 {
+		fi, err := os.Stat(filepath.Join(z, fmt.Sprintf("trip_point_%d_hyst", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fi.Mode().Perm(); got != 0o644 {
+			t.Errorf("trip_point_%d_hyst mode %v, want 0644", i, got)
+		}
 	}
 }

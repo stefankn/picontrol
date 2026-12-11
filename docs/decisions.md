@@ -14,9 +14,9 @@ The choices made for picontrol, our replacement for SunFounder's Pironman 5 soft
 | D4 | Svelte frontend embedded in the binary | Decided |
 | D5 | picontrol sets the CPU fan curve through the kernel's trip points | Decided |
 | D6 | Home network only, no login | Decided |
-| D7 | Run as a dedicated user, not root | Proposed |
+| D7 | Run as a dedicated user, not root | Decided |
 | D8 | One JSON config file, applied live | Proposed |
-| D9 | Replace the SunFounder service, don't run beside it | Proposed |
+| D9 | Replace the SunFounder service, don't run beside it | Decided |
 | D10 | Clean implementation, no copied GPL code | Proposed |
 | D11 | Short in-memory history, no InfluxDB | Proposed |
 | D12 | Go libraries | Proposed |
@@ -162,11 +162,12 @@ The listen address is a config option (default `:8081`; Pi-hole and others often
 
 ## D7. Run as a dedicated user, not root
 
-**Status:** Proposed
+**Status:** Decided. Built in step 5 (`deploy/`).
 
-- The service runs as a system user `picontrol` in the groups `gpio`, `spi`, `i2c`, `input`.
+- The service runs as a system user `picontrol` in the groups `gpio`, `spi`, `i2c`, `input`. `deploy/picontrol.sysusers` declares the user, and `systemd-sysusers` creates it. On Raspberry Pi OS the devices are already `root:<group>`, mode `0660`, so no udev rules are needed (research.md).
 - State that must outlive a restart lives in `/var/lib/picontrol` (`StateDirectory=picontrol` in the unit; `-state-dir` overrides it). For now that's only the original trip points (D5).
-- Root is needed only for the thermal sysfs files. `ExecStartPre=+` (the `+` runs that one step as root) gives the `picontrol` group write access to the `active` trips' `trip_point_N_temp` files (D5). Nothing else in sysfs needs to be writable.
+- Root is needed only for the thermal sysfs files. `ExecStartPre=+-/usr/local/bin/picontrol grant-trips -group picontrol` gives the `picontrol` group write access (`chgrp`, mode `0664`) to the `active` trips' `trip_point_N_temp` files (D5). `+` runs that one step as root, outside the sandbox. `-` lets the service start without the fan curve if it fails. It is a picontrol subcommand rather than a shell loop, so it finds the zone and the active trips the same way the service does (`cpufan.GrantTrips`). Nothing else in sysfs needs to be writable.
+- The unit is sandboxed: `NoNewPrivileges`, an empty `CapabilityBoundingSet`, `ProtectSystem=strict` with `ReadWritePaths=/etc/picontrol`, `ProtectHome`, `PrivateTmp`, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK` and the like. It deliberately leaves out `ProtectKernelTunables` (it makes `/sys` read-only), and `PrivateDevices`, `ProtectClock` and `DeviceAllow` (they cut off the GPIO, SPI, I2C and input devices).
 - Reboot and shutdown run `systemctl poweroff` and `systemctl reboot`, which ask logind. A polkit rule allows the `picontrol` user `org.freedesktop.login1.power-off`, `power-off-multiple-sessions`, `reboot` and `reboot-multiple-sessions`. Polkit on the owner's Pi is version 122, so the rule is a JavaScript `.rules` file. Running `systemctl` rather than calling logind over D-Bus saves a dependency; agreed with the owner.
 
 - `POST /api/system/restart` makes picontrol exit with status 3 after the drivers have cleaned up. The unit restarts it (`Restart=on-failure`, or `RestartForceExitStatus=3`), so no polkit rule for `systemctl restart` is needed.
@@ -177,7 +178,7 @@ This matters more than usual because of D6: anyone on the network can reach the 
 
 **Status:** Proposed
 
-- `/etc/picontrol/config.json`, writable by the `picontrol` user.
+- `/etc/picontrol/config.json`, writable by the `picontrol` user. The installer makes `picontrol` own `/etc/picontrol` itself, since saving renames a temporary file in that directory. It writes no config file: a missing one means the defaults, and the first change from the UI creates it.
 - All changes from the UI apply immediately, without a restart. Each driver subscribes to its section of the config. The exception is `server.listen`: it applies at the next start, because a wrong address applied live would lock the UI out.
 - The UI changes the config with `PATCH /api/config`, a JSON merge patch (RFC 7396): it sends only the keys to change, such as `{"leds": {"color": "#ff0000"}}`. Objects merge, other values (arrays too) replace the old ones, and `null` puts a key back to its default, so `"hardware": {"fan_led": null}` means "detect from the HAT" again. Unknown keys and values of the wrong type are rejected with their paths, like invalid values. Agreed with the owner.
 - Writes are atomic: write a temporary file, then rename it.
@@ -186,17 +187,19 @@ This matters more than usual because of D6: anyone on the network can reach the 
 - Nested sections, one per driver (`server`, `hardware`, `fan`, `leds`, `oled`, `button`), plus a top-level `temperature_unit`. Agreed with the owner. Pins and bus addresses live in the section of the driver that uses them. The schema and defaults are in `internal/config`.
 - `oled.rotation` is 0 or 180 only. SunFounder's keys allow 90 and 270, but its driver only turns the image by 180°, and portrait would need its own page layouts on the 128×64 screen. Agreed with the owner.
 - Keys missing from the file take their default values. An invalid file stops the service at startup with the bad fields named.
-- On first install, the installer imports the existing SunFounder settings from `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json` (or `/opt/pironman5/config.json` on newer versions), so the LEDs, OLED and case fan mode behave as before. The importer maps SunFounder's flat `system.*` keys onto the sections (`rgb_color` → `leds.color`, `gpio_fan_mode` → `fan.case_fan_mode`, ...). Keys picontrol doesn't use are skipped.
+- No import of the SunFounder settings (decided with the owner): picontrol starts with its own defaults, and the settings are made in the web UI.
 
 ## D9. Replace the SunFounder service
 
-**Status:** Proposed
+**Status:** Decided. Built in step 5: `deploy/install.sh` and `deploy/uninstall.sh`.
 
-The two services can't share GPIO 6, SPI0, the OLED or the power button grab. Seen on the owner's Pi: SunFounder 1.2.7 keeps writing to `/dev/spidev0.0` even with its LEDs disabled, so picontrol's LEDs flicker while it runs (research.md, "RGB LEDs"). The installer will:
+The two services can't share GPIO 6, SPI0, the OLED or the power button grab. Seen on the owner's Pi: SunFounder 1.2.7 keeps writing to `/dev/spidev0.0` even with its LEDs disabled, so picontrol's LEDs flicker while it runs (research.md, "RGB LEDs"). The unit has `Conflicts=pironman5.service`, so starting one stops the other. `install.sh`, run as root from the release tarball, will:
 
 1. Stop and disable `pironman5.service`. It leaves `influxdb.service` alone (agreed with the owner): another program might use it. Disabling InfluxDB, and uninstalling the SunFounder software, are left to the owner.
 2. Make sure I2C and SPI are enabled in `/boot/firmware/config.txt` (`dtparam=i2c_arm=on`, `dtparam=spi=on`). Today they are on only because the HAT EEPROM makes the firmware load `sunfounder-pironman5.dtbo` (research.md, "The owner's Pi"). With these lines they stay on if that file is removed. Lines already present are left as they are. The change needs no reboot while the overlay is still there.
-3. Install the binary, the unit, the polkit rule and the default config. No udev rules are needed: the devices already belong to the `gpio`, `spi`, `i2c` and `input` groups (research.md).
+3. Install the binary (`/usr/local/bin/picontrol`), the user, the unit and the polkit rule, then enable and start picontrol. No udev rules are needed: the devices already belong to the `gpio`, `spi`, `i2c` and `input` groups (research.md). No default config is written (D8).
+
+Running `install.sh` again updates picontrol and keeps its config. `uninstall.sh` stops picontrol, runs `restore-trips`, and removes the binary, the unit, the rule and the sysusers file. It keeps the config, the state, the user and the `config.txt` lines, and prints how to remove them.
 
 ## D10. Clean implementation, no copied GPL code
 
@@ -235,7 +238,7 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 
 - A release is a semver tag `vX.Y.Z` on `main`, or `vX.Y.Z-rc.N` and the like for a pre-release. `just release X.Y.Z` checks that the tree is clean, that `main` matches `origin/main` and that the tag is new. It then runs `just vet test check`, creates the annotated tag and pushes it.
 - The tag starts `.github/workflows/release.yml`. It runs `just ui vet test check`, then `just dist`, and publishes a GitHub release with generated notes. A tag with a `-` becomes a pre-release. It uses the built-in `GITHUB_TOKEN` and needs no secrets. `workflow_dispatch` with a tag builds an existing tag again and replaces its assets.
-- The assets are `picontrol_X.Y.Z_linux_arm64.tar.gz` (the binary and README.md in a folder of the same name) and `SHA256SUMS`. Step 5 adds the unit, the rules, the default config and the install script to the tarball.
+- The assets are `picontrol_X.Y.Z_linux_arm64.tar.gz` and `SHA256SUMS`. The tarball holds a folder of the same name with the binary, `README.md`, `install.sh` and `uninstall.sh`, and `deploy/` with the unit, the sysusers file and the polkit rule. Its files belong to root in the archive.
 - The binary is built in CI, not on the Mac, so a release doesn't depend on the state of a local checkout. `just dist` builds the same tarball locally. The version comes from `git describe`, as before. `picontrol version` prints it.
 - `.github/workflows/ci.yml` runs the same checks on every push to `main` and on pull requests.
 

@@ -1,0 +1,53 @@
+# picontrol: the Pironman 5 OLED, RGB LEDs, fans and power button (D7).
+# install.sh puts this file in /etc/systemd/system/.
+
+[Unit]
+Description=picontrol, Pironman 5 case control
+Documentation=https://github.com/stefankn/picontrol
+After=network.target
+# Both drive the same SPI bus, GPIO line, OLED and power button (D9).
+Conflicts=pironman5.service
+
+[Service]
+Type=simple
+User=picontrol
+Group=picontrol
+# /var/lib/picontrol: the trip points the kernel had at boot (D5).
+StateDirectory=picontrol
+# As root ("+"), outside the sandbox: let the picontrol group write the
+# active trip points, which sysfs resets at boot. A failure ("-") doesn't
+# stop the start: picontrol then runs without setting the fan curve.
+ExecStartPre=+-/usr/local/bin/picontrol grant-trips -group picontrol
+ExecStart=/usr/local/bin/picontrol -config /etc/picontrol/config.json -state-dir /var/lib/picontrol
+Restart=on-failure
+RestartSec=2s
+# POST /api/system/restart exits with status 3 to be started again.
+RestartForceExitStatus=3
+
+# Sandbox. Not ProtectKernelTunables (it makes /sys read-only, and the fan
+# curve is written there) and not PrivateDevices (it hides spidev, i2c-dev,
+# the gpiochips and the power button's event device). Not ProtectClock or
+# DeviceAllow either: they restrict device access to a list.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+# The config is saved as a temporary file renamed over config.json.
+ReadWritePaths=/etc/picontrol
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# AF_NETLINK: the IP addresses on the OLED and in the status (net.Interfaces).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

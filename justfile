@@ -19,8 +19,12 @@ dist: build-pi
     set -euo pipefail
     name="picontrol_{{trim_start_match(version, "v")}}_linux_arm64"
     rm -rf dist && mkdir -p "dist/$name"
-    cp {{bin}} README.md "dist/$name/"
-    COPYFILE_DISABLE=1 tar -C dist -czf "dist/$name.tar.gz" "$name"
+    cp {{bin}} README.md deploy/install.sh deploy/uninstall.sh "dist/$name/"
+    mkdir "dist/$name/deploy"
+    cp deploy/picontrol.service deploy/picontrol.sysusers deploy/50-picontrol.rules "dist/$name/deploy/"
+    # Owned by root in the archive, so `sudo tar x` doesn't keep the builder's IDs.
+    if tar --version | grep -q GNU; then owner=(--owner=0 --group=0); else owner=(--uid 0 --gid 0); fi
+    COPYFILE_DISABLE=1 tar "${owner[@]}" -C dist -czf "dist/$name.tar.gz" "$name"
     rm -r "dist/$name"
     (cd dist && shasum -a 256 "$name.tar.gz" > SHA256SUMS)
     cat dist/SHA256SUMS
@@ -75,6 +79,10 @@ test:
 
 vet:
     go vet ./...
+
+# Check the install scripts with shellcheck.
+lint-sh:
+    shellcheck deploy/*.sh
 
 clean:
     rm -rf bin dist

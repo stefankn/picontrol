@@ -6,6 +6,7 @@
 //	picontrol [-config path]       run the service
 //	picontrol probe [-watch 1s]    print the hardware found, read-only
 //	picontrol restore-trips        put back the CPU fan trips saved at boot
+//	picontrol grant-trips          let the picontrol group write the trips (root)
 //	picontrol version              print the version
 package main
 
@@ -35,6 +36,7 @@ func main() {
 		sub := map[string]func([]string) error{
 			"probe":         probe,
 			"restore-trips": restoreTrips,
+			"grant-trips":   grantTrips,
 			"version":       printVersion,
 		}[os.Args[1]]
 		if sub != nil {

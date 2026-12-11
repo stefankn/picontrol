@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -136,4 +137,28 @@ func (f *Fan) writeTrips(want map[int]int) error {
 
 func (f *Fan) tripPath(i int) string {
 	return filepath.Join(f.zoneDir, fmt.Sprintf("trip_point_%d_temp", i))
+}
+
+// GrantTrips gives group gid write access to the temperature files of the
+// zone's active trip points, so a service that isn't root can set the fan
+// curve (D7). Other trip points, such as the critical one, are left as they
+// are. sysfs resets the permissions at each boot, so the systemd unit does
+// this, as root, before every start. It returns the indexes it changed.
+func (f *Fan) GrantTrips(gid int) ([]int, error) {
+	active, err := f.ActiveTrips()
+	if err != nil {
+		return nil, err
+	}
+	var done []int
+	for _, t := range active {
+		p := f.tripPath(t.Index)
+		if err := os.Chown(p, -1, gid); err != nil {
+			return done, err
+		}
+		if err := os.Chmod(p, 0o664); err != nil {
+			return done, err
+		}
+		done = append(done, t.Index)
+	}
+	return done, nil
 }

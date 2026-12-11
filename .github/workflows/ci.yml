@@ -28,3 +28,5 @@ jobs:
       - uses: extractions/setup-just@v4
 
       - run: just ui vet test check
+
+      - run: just lint-sh

@@ -23,7 +23,14 @@ Decided items are settled with the owner; don't reopen them without a new reason
      - 2f. ~~Power button~~ Done: `internal/hw/evdev` (raw evdev, exclusive grab), `internal/control/gestures.go` (click, double click, long press), `internal/control/button.go` (actions: OLED paging, the "POWER OFF" screen, `systemctl poweroff/reboot`), button line in `probe`. Verified on the owner's Pi (see research.md).
   3. ~~HTTP API and WebSocket (D6)~~ Done, verified on the owner's Pi (see research.md; it runs on `:8081` there, since 8080 is taken): `config.Store.Patch` (JSON merge patch), `internal/control/power.go` (shared by the button and the API), `internal/web` (routes, D6 guard with a Host check, status hub, WebSocket, placeholder page), restart via exit status 3, `main.version` from `git describe`. History (D11), the manual fan override and the LED preview are left for later.
   4. ~~Svelte UI (D4).~~ Done, verified on the Mac (`just ui-dev`) and on the owner's Pi (see research.md): `web/` (Svelte 5, Tailwind CSS, daisyUI, Lucide), the five screens, the LED preview in the browser, the embed in package `web` (`webui.FS()`), and the just recipes `ui`, `ui-dev` (Vite with the mock backend in `web/mock`) and `check`. The Fan manual override is deferred to its own step (see the open questions in decisions.md).
-  5. systemd unit, polkit rule, install script (D7, D9; no udev rules needed, see research.md). The install files go into the release tarball (D13).
+  5. systemd unit, polkit rule, install script (D7, D9). Built, **not yet verified on the owner's Pi**:
+     - `deploy/`: `picontrol.service` (sandboxed; `ExecStartPre=+-… grant-trips`, `Conflicts=pironman5`), `picontrol.sysusers`, `50-picontrol.rules`, `install.sh` and `uninstall.sh`;
+     - `picontrol grant-trips` (`cpufan.GrantTrips`);
+     - the files in the tarball through `just dist`, and `just lint-sh` (shellcheck, also in CI).
+     - No udev rules are needed (research.md), and there is no import of the SunFounder settings (D8).
+     - Checked on the Mac so far: shellcheck; `systemd-analyze verify` and `systemd-sysusers` in a Debian 12 container (systemd 252, as on the Pi); the polkit rule's logic.
+     - To verify: install a release candidate on the Pi (see the plan's checks: running as `picontrol`, trips 1–4 `root:picontrol 0664`, fan curve, LEDs, OLED, button, power-off with an SSH session open, reboot, reinstall, uninstall).
+- Later: history (D11), the Fan manual override, the license (D10).
 - Done outside the numbered steps: releases through GitHub Actions (D13), `picontrol version`. `v0.1.0` was released and verified on the owner's Pi (see research.md).
 - The owner keeps `pironman5` disabled while developing (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6, which disturbs picontrol's tests.
 

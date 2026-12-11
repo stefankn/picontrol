@@ -12,7 +12,7 @@
 
 picontrol drives the hardware of the [Pironman 5](https://www.sunfounder.com/products/pironman-5) case: the OLED display, the RGB LEDs, the case fans, the CPU fan curve and the power button. It is one Go binary with an embedded web UI. There is no Python, no virtualenv and no database to install.
 
-> **Status: works, not yet installable.** All the parts work and have been tested on a Pironman 5 (`0306V10`): the CPU fan curve, the case fans, the LEDs, the OLED, the power button, the HTTP API and the web UI. Still missing: the installer (systemd unit, polkit rule, install script). Until it exists, picontrol is started by hand, as root, with the SunFounder service stopped.
+> **Status: usable.** All the parts work and have been tested on a Pironman 5 (`0306V10`): the CPU fan curve, the case fans, the LEDs, the OLED, the power button, the HTTP API and the web UI. The installer is new and still being tested on the Pi. It replaces the SunFounder service, which stays installed but is disabled.
 
 This is an unofficial project. It isn't affiliated with or endorsed by SunFounder.
 
@@ -44,33 +44,39 @@ This is an unofficial project. It isn't affiliated with or endorsed by SunFounde
 
 The Pironman 5 Max, Mini, Pro Max, UPS and NAS models are not supported yet. Pins and addresses are config values, so they can be added later.
 
-## Try it
+## Install
 
-### Get the binary
-
-Each [release](https://github.com/stefankn/picontrol/releases) has a `linux_arm64` tarball and a `SHA256SUMS` file. On the Pi:
+On the Pi, download the latest [release](https://github.com/stefankn/picontrol/releases), check it and run the installer:
 
 ```sh
-v=0.1.0
+v=0.2.0   # the latest release; the installer is in 0.2.0 and later
 curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/picontrol_${v}_linux_arm64.tar.gz
 curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/SHA256SUMS
 sha256sum -c SHA256SUMS
 tar xzf picontrol_${v}_linux_arm64.tar.gz
-cp picontrol_${v}_linux_arm64/picontrol /tmp/picontrol
-/tmp/picontrol version
+cd picontrol_${v}_linux_arm64
+sudo ./install.sh
 ```
 
-Or build it yourself. You need Go 1.27 or later, Node.js with npm (for the web UI) and [just](https://just.systems/) on the machine you build on:
+`install.sh`:
+
+- installs the binary to `/usr/local/bin/picontrol`;
+- creates the system user `picontrol`, in the groups `gpio`, `spi`, `i2c` and `input`;
+- installs the systemd unit and a polkit rule that lets `picontrol` shut down and reboot;
+- adds `dtparam=i2c_arm=on` and `dtparam=spi=on` to `/boot/firmware/config.txt` if they are missing, after backing the file up to `config.txt.picontrol-bak`. The HAT already turns I2C and SPI on through SunFounder's overlay, so no reboot is needed; these lines keep them on if that overlay is ever removed;
+- stops and disables `pironman5`, the SunFounder service. It doesn't uninstall it, and it leaves InfluxDB alone;
+- starts picontrol, and enables it at boot.
+
+The web UI is then at `http://<hostname>.local:8081/`, and the log is in `journalctl -u picontrol -f`. The settings live in `/etc/picontrol/config.json`. Until the first change in the UI there is no file, and the defaults apply.
+
+**Update:** run `install.sh` from a newer release. It keeps the config.
+
+**Uninstall:** `sudo ./uninstall.sh`. It stops picontrol, puts the kernel's fan trip points back and removes what `install.sh` installed. It keeps the config, the state, the user and the `config.txt` lines, and prints how to remove them. To bring the SunFounder service back, run `sudo systemctl enable --now pironman5`.
+
+## Look at the hardware
 
 ```sh
-just build-pi        # bin/picontrol for linux/arm64, web UI embedded
-scp bin/picontrol <pi>:/tmp/picontrol
-```
-
-### Look at the hardware
-
-```sh
-/tmp/picontrol probe -watch 1s
+picontrol probe -watch 1s
 ```
 
 `probe` prints what picontrol finds on the Pi:
@@ -83,7 +89,7 @@ scp bin/picontrol <pi>:/tmp/picontrol
 - whether the OLED's I2C bus exists;
 - the power button's input device, and whether it can be read.
 
-It only reads, needs no root, and can run alongside the SunFounder service.
+It only reads, needs no root, and can run alongside the service.
 
 ```
 HAT:          0306V10 (product_id 306, product_ver 10)
@@ -105,19 +111,6 @@ Button:       pwr_button at /dev/input/event0, readable
 20:25:03  temp 43.5 °C  step 0  rpm 0
 ```
 
-### Run the service
-
-Stop the SunFounder service first. Both programs drive the same SPI bus and GPIO line, so the LEDs flicker and the case fans can't be claimed while it runs:
-
-```sh
-sudo systemctl stop pironman5
-sudo /tmp/picontrol -config /tmp/picontrol.json -state-dir /tmp/picontrol-state
-```
-
-The web UI is then at `http://<pi>:8081/`; set `server.listen` in the config if that port is taken. A missing config file means all defaults.
-
-The service needs root for now, because it writes the fan curve from the config (`fan.trips_c`) to the kernel's trip points. It first saves the trips the kernel had in the state directory (default `/var/lib/picontrol`), and `picontrol restore-trips -state-dir …` writes them back. A reboot also resets them to the kernel's defaults. Once installed, picontrol will run as its own user, with only the trip point files made writable for it.
-
 ## Development
 
 ```sh
@@ -127,13 +120,25 @@ just ui-dev      # the web UI with a mock backend, no Pi needed
 just build       # for the development machine
 just build-pi    # GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 just dist        # the release tarball and SHA256SUMS in dist/
+just lint-sh     # shellcheck the install scripts
 just release 1.2.3   # tag v1.2.3 and push it; GitHub Actions publishes the release
 ```
 
 The project uses pure Go libraries only, so the binary cross-compiles without a C toolchain.
 
+To try a build on the Pi without installing it, stop the installed service and `pironman5`: they drive the same SPI bus, GPIO line, OLED and button. Then run the binary as root, since it writes the fan curve to the kernel's trip points. It saves the kernel's own trips in the state directory first; `picontrol restore-trips -state-dir …` or a reboot puts them back.
+
+```sh
+scp bin/picontrol <pi>:/tmp/picontrol
+ssh <pi>
+sudo systemctl stop picontrol pironman5
+sudo /tmp/picontrol -config /tmp/picontrol.json -state-dir /tmp/picontrol-state
 ```
-cmd/picontrol/      main, and the probe, restore-trips and version commands
+
+To install a build instead, copy `deploy/` along with it and run `sudo deploy/install.sh /tmp/picontrol` on the Pi.
+
+```
+cmd/picontrol/      main, and the probe, grant-trips, restore-trips and version commands
 internal/config/    load, validate and save the config; notify subscribers
 internal/hw/        hardware drivers
 internal/control/   case fans, LED effects, OLED paging, button gestures and actions
@@ -142,6 +147,7 @@ internal/stats/     CPU, memory, IP and disk readings
 internal/web/       HTTP API, WebSocket, serving the UI
 web/                Svelte 5 UI (Tailwind CSS, daisyUI), embedded from web/dist
 web/mock/           mock backend for just ui-dev
+deploy/             systemd unit, sysusers file, polkit rule, install.sh, uninstall.sh
 docs/               research and design decisions
 .github/workflows/  ci (checks on main and pull requests) and release (on v* tags)
 ```
