@@ -112,6 +112,12 @@ Also:
 - If a temperature read fails, go to the highest level rather than the lowest.
 - If the `pwm-fan` device is missing, keep running without CPU fan control and show that in the UI.
 
+**LEDs** (not a separate decision; noted here because it sits beside the fans in `internal/control`):
+
+- The effects copy SunFounder's look and timing: the same seven styles, the same cycle lengths for each `speed`, and linear brightness without gamma (research.md, "RGB LEDs").
+- Each frame is computed from the time since the effect started, at most 50 frames a second. At high speeds, frames are skipped instead of slowing the cycle down.
+- When the LEDs are disabled, and when picontrol stops, they go dark and the SPI device is closed. A change of `spi_device` or `count` reopens it. Changing the style restarts the effect.
+
 ## D6. Home network only, no login
 
 **Status:** Decided
@@ -178,9 +184,10 @@ A ring buffer of about one hour of samples (temperature, fan level, RPM, CPU, RA
 | Need | Library |
 |---|---|
 | GPIO (case fans) | `github.com/warthog618/go-gpiocdev`. Uses the GPIO character device; finds the RP1 chip by its label `pinctrl-rp1` (`gpiochip15` on the owner's Pi). |
-| I2C, SPI | `periph.io/x/conn/v3` and `periph.io/x/host/v3` |
+| I2C | `periph.io/x/conn/v3` and `periph.io/x/host/v3` (to be confirmed with the OLED) |
+| SPI | Raw spidev through `golang.org/x/sys/unix` (`internal/hw/ws2812`). The LEDs need only mode 0, 8 bits, the clock and one `write` per frame: about 40 lines, no new dependency and no periph host initialisation. `x/sys` is already there through go-gpiocdev. |
 | OLED | `periph.io/x/devices/v3/ssd1306`, drawing with `image` and `golang.org/x/image/font` |
-| WS2812 over SPI | Own encoder, about 50 lines: each data bit becomes one SPI byte, as `neopixel_spi` does. The exact clock and bit patterns will be checked against that library before writing it. |
+| WS2812 over SPI | Own encoder: each data bit becomes one SPI byte at 6.4 MHz, as `neopixel_spi` does (research.md, "RGB LEDs"). |
 | Power button | `github.com/holoplot/go-evdev`, with an exclusive grab like pm_auto |
 | System stats | `github.com/shirou/gopsutil/v4` |
 | HTTP | standard library `net/http` |

@@ -75,7 +75,18 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
 
 - **Chips:** 4× WS2812, GRB colour order (`rgb_led_count: 4`, `rgb_led_count_min: 4`). An RGB OUT header allows chaining more LEDs, in which case the count is raised.
 - **Bus:** SPI0 (`/dev/spidev0.0`), MOSI only. The WS2812 timing is produced by sending the bit pattern over SPI (`adafruit-circuitpython-neopixel-spi`), so no PWM or DMA is needed.
-- **Effects** (`pm_auto/addons/ws2812.py`), each one an async loop:
+- **Effects** (`pm_auto/addons/ws2812.py`; timings read from v2 on 2026-12-11), each one an async loop. `speed` maps linearly onto the delay per frame; brightness scales each channel as `int(x · b / 100)`, without gamma:
+
+  | Style | Delay per frame, speed 0 → 100 | Frames per cycle | Each frame |
+  |---|---|---|---|
+  | solid | 1 s, no speed | — | the colour |
+  | breathing | 0.1 s → 0.001 s | 200 | colour × a linear triangle 0 → 1 → 0 |
+  | flow, flow_reverse | 0.5 s → 0.1 s | LED count | only `position[k]` lit, no fade |
+  | rainbow, rainbow_reverse | 0.1 s → 0.005 s | 360 | LED `position[i]` gets hue `i · 360 / N + k` |
+  | hue_cycle | 0.1 s → 0.005 s | 360 | all LEDs hue `k` |
+
+  Rainbow and hue_cycle use HSV at full saturation, with brightness as the value. Only flow and rainbow use `rgb_position`. When disabled, pm_auto sends one dark frame but keeps SPI open; at stop it sends a dark frame.
+  The per-style notes:
   - `solid`: fixed colour, refreshed every 1 s.
   - `breathing`: ramps 0→100→0 % over 200 steps, delay mapped from speed (0.1 s → 0.001 s per step).
   - `flow` / `flow_reverse`: one LED lit, moving along `rgb_position`.

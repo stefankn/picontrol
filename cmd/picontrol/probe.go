@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 	"github.com/stefankn/picontrol/internal/hw/cpufan"
 	"github.com/stefankn/picontrol/internal/hw/gpio"
 	"github.com/stefankn/picontrol/internal/hw/hat"
+	"github.com/stefankn/picontrol/internal/hw/sysfs"
+	"github.com/stefankn/picontrol/internal/hw/ws2812"
 )
 
 // probe prints the hardware picontrol finds. It only reads, needs no root
@@ -41,6 +44,7 @@ func probe(args []string) error {
 	if err != nil {
 		fmt.Fprintf(out, "Thermal zone: not found (%v)\n", err)
 		printCaseFan(out)
+		printLEDs(*root, out)
 		return nil
 	}
 	zone := fan.Zone()
@@ -65,6 +69,7 @@ func probe(args []string) error {
 		fmt.Fprintln(out, "CPU fan:      not found")
 	}
 	printCaseFan(out)
+	printLEDs(*root, out)
 
 	printStatus(out, fan)
 	if *watch <= 0 {
@@ -118,6 +123,21 @@ func printCaseFan(out io.Writer) {
 		user = fmt.Sprintf("used by %q", li.Consumer)
 	}
 	fmt.Fprintf(out, "Case fan:     %s line %d, %s, %s\n", li.Chip, li.Offset, dir, user)
+}
+
+// printLEDs says whether the LEDs' SPI device exists, and the largest
+// frame spidev takes.
+func printLEDs(root string, out io.Writer) {
+	dev := config.Default().LEDs.SPIDevice
+	state := "present"
+	if _, err := os.Stat(filepath.Join(root, dev)); err != nil {
+		state = "missing (SPI not enabled?)"
+	}
+	buf := "unknown"
+	if n, err := sysfs.ReadInt(filepath.Join(root, ws2812.BufSizePath)); err == nil {
+		buf = fmt.Sprintf("%d bytes, up to %d LEDs", n, (n-ws2812.FrameSize(0))/24)
+	}
+	fmt.Fprintf(out, "LEDs:         %s %s, spidev buffer %s\n", dev, state, buf)
 }
 
 func expected(b bool) string {
