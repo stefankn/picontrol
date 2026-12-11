@@ -122,6 +122,7 @@ Also:
 
 - The four pages and their behaviour follow SunFounder (research.md, "OLED display"). Pages change only through the button, never by themselves; `scroll_interval_s` steps through the IPs and disks within a page. The display sleeps after `sleep_timeout_s` (0 = never) and wakes on a click without changing the page.
 - The icons are picontrol's own pixel art (`internal/oled/icons.go`), and the font is Go Medium: SunFounder's icons and font come with its GPL package (D10).
+- `mix` differs from SunFounder's layout: three evenly spaced rows of a 20 px icon and a value (IP; CPU and temperature; RAM), without the "CPU"/"TEMP"/"RAM" labels. With the labels, the rows touched (owner's feedback on the Pi). `performance` keeps its labels.
 - Sizes use powers of 1024, as `df -h` and `free -h` show them. A frame is only sent over I2C when it differs from the last one.
 - When disabled, and when picontrol stops, the display is blanked, switched off and the bus released.
 

@@ -58,20 +58,25 @@ func Render(page string, s Snapshot, opt Options, t time.Duration) *image.Gray {
 	return c.finish()
 }
 
-// mix: one IP at a time at the top, CPU and temperature in the middle, RAM
-// at the bottom.
+// mix: three rows of 20 px icons with a value beside each, 2 px apart:
+// one IP at a time, CPU use and temperature, RAM use. The icons stand in
+// for labels, which don't fit with spacing between the rows.
 func mix(c canvas, s Snapshot, opt Options, t time.Duration) {
 	if len(s.IPs) == 0 {
-		c.icon(0, 0, iconError)
-		c.text(24, 5, 14, "DISCONNECTED")
+		row(c, 0, 0, iconError, "DISCONNECTED")
 	} else {
 		ip := s.IPs[item(t, opt.Scroll, len(s.IPs))]
-		c.icon(0, 0, ipIcon(ip))
-		c.text(24, 5, 14, ip.Addr)
+		row(c, 0, 0, ipIcon(ip), ip.Addr)
 	}
-	reading(c, 0, 20, iconCPU, "CPU", percent(s.CPUPercent), 14)
-	reading(c, 66, 20, iconTemp, "TEMP", temperature(s.TempC, opt.Fahrenheit), 14)
-	reading(c, 0, 41, iconRAM, "RAM", memPercent(s), 12)
+	row(c, 0, 22, iconCPUSmall, percent(s.CPUPercent))
+	row(c, 66, 22, iconTempSmall, temperature(s.TempC, opt.Fahrenheit))
+	row(c, 0, 44, iconRAMSmall, memPercent(s))
+}
+
+// row draws a 20 px icon with 14 px text beside it, centred on the icon.
+func row(c canvas, x, y int, ic icon, text string) {
+	c.icon(x, y, ic)
+	c.text(x+24, y+5, 14, text)
 }
 
 // performance: CPU and temperature at the top, RAM with its amount and
@@ -99,9 +104,7 @@ func ips(c canvas, s Snapshot, opt Options, t time.Duration) {
 		return
 	}
 	for i, ip := range group(s.IPs, t, opt.Scroll) {
-		y := 22 * i
-		c.icon(0, y, ipIcon(ip))
-		c.text(24, y+5, 14, ip.Addr)
+		row(c, 0, 22*i, ipIcon(ip), ip.Addr)
 	}
 }
 
