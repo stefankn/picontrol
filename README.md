@@ -77,7 +77,7 @@ Trips:
   4  active      75.0 °C  hyst 5.0 °C
 CPU fan:      cooling_device0, max_state 4
 Case fan:     gpiochip15 line 6, output, used by "picontrol-case-fans"
-LEDs:         /dev/spidev0.0 present, spidev buffer 4096 bytes, up to 165 LEDs
+LEDs:         /dev/spidev0.0 present, spidev buffer 4096 bytes, up to 150 LEDs
 20:25:02  temp 43.5 °C  step 0  rpm 0
 20:25:03  temp 43.5 °C  step 0  rpm 0
 ```
