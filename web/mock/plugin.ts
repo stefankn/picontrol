@@ -13,7 +13,7 @@ type Obj = { [k: string]: unknown };
 function defaults(): Obj {
   return {
     temperature_unit: 'C',
-    server: { listen: ':8080' },
+    server: { listen: ':8081' },
     hardware: { gpio_chip_label: 'pinctrl-rp1', fan_led: null, fan_led_pin: 5, vibration_switch: null, vibration_pin: 26 },
     fan: { trips_c: [50, 60, 67.5, 75], case_fan_mode: 0, case_fan_pin: 6 },
     leds: {

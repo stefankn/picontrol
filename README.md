@@ -114,7 +114,7 @@ sudo systemctl stop pironman5
 sudo /tmp/picontrol -config /tmp/picontrol.json -state-dir /tmp/picontrol-state
 ```
 
-The web UI is then at `http://<pi>:8080/`; set `server.listen` in the config if that port is taken. A missing config file means all defaults.
+The web UI is then at `http://<pi>:8081/`; set `server.listen` in the config if that port is taken. A missing config file means all defaults.
 
 The service needs root for now, because it writes the fan curve from the config (`fan.trips_c`) to the kernel's trip points. It first saves the trips the kernel had in the state directory (default `/var/lib/picontrol`), and `picontrol restore-trips -state-dir …` writes them back. A reboot also resets them to the kernel's defaults. Once installed, picontrol will run as its own user, with only the trip point files made writable for it.
 
@@ -152,7 +152,7 @@ The config file is `/etc/picontrol/config.json`. It has one section per part: `s
 
 ### API
 
-picontrol serves its API on `server.listen` (default `:8080`). There is no login, so keep it on the home network (D6). `/` serves the web UI. A binary built without the UI (`just go` with an empty `web/dist`) shows a placeholder page there instead, with the live status and config.
+picontrol serves its API on `server.listen` (default `:8081`). There is no login, so keep it on the home network (D6). `/` serves the web UI. A binary built without the UI (`just go` with an empty `web/dist`) shows a placeholder page there instead, with the live status and config.
 
 | Route | Does |
 |---|---|
@@ -167,9 +167,9 @@ picontrol serves its API on `server.listen` (default `:8080`). There is no login
 Requests that change something must be `Content-Type: application/json`, and requests must address the Pi by IP address, hostname or `<hostname>.local`:
 
 ```sh
-curl http://pi.local:8080/api/status
-curl -X PATCH -H 'Content-Type: application/json' -d '{"leds": {"color": "#ff0000"}}' http://pi.local:8080/api/config
-curl -X POST -H 'Content-Type: application/json' http://pi.local:8080/api/system/restart
+curl http://pi.local:8081/api/status
+curl -X PATCH -H 'Content-Type: application/json' -d '{"leds": {"color": "#ff0000"}}' http://pi.local:8081/api/config
+curl -X POST -H 'Content-Type: application/json' http://pi.local:8081/api/system/restart
 ```
 
 ### Background

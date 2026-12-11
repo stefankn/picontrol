@@ -7,7 +7,7 @@ func Default() Config {
 	return Config{
 		TemperatureUnit: "C",
 		Server: Server{
-			Listen: ":8080",
+			Listen: ":8081",
 		},
 		Hardware: Hardware{
 			GPIOChipLabel: "pinctrl-rp1",

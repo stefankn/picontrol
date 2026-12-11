@@ -40,7 +40,7 @@ func (c Config) Validate() error {
 	v.oneOf("temperature_unit", c.TemperatureUnit, TemperatureUnits)
 
 	if _, _, err := net.SplitHostPort(c.Server.Listen); err != nil {
-		v.add("server.listen", "must be host:port, such as :8080")
+		v.add("server.listen", "must be host:port, such as :8081")
 	}
 
 	h := c.Hardware

@@ -190,7 +190,7 @@ What can be changed at runtime:
 
 ### Device-tree overlay
 
-`overlays/sunfounder-pironman5.dtbo`, installed into the firmware overlays and added to `config.txt`. Its readable strings show four fragments: two that set some node's `status` to `okay` (most likely I2C and SPI), and a `gpio-ir-receiver` on GPIO 13 (`rc-rc6-mce` keymap) with its pin setup. The IR receiver is out of scope for picontrol.
+`overlays/sunfounder-pironman5.dtbo`, installed into the firmware overlays. On the owner's Pi it is **not** in `config.txt`: the HAT EEPROM names it, and the firmware loads it at boot (see "The owner's Pi"). Its readable strings show four fragments: two that set some node's `status` to `okay` (most likely I2C and SPI), and a `gpio-ir-receiver` on GPIO 13 (`rc-rc6-mce` keymap) with its pin setup. The IR receiver is out of scope for picontrol.
 
 ### System stats
 
@@ -291,4 +291,15 @@ What they mean:
   - `POST /api/system/restart` made picontrol exit with status 3.
 - ~~Whether the Svelte UI works.~~ Done on 2026-12-11. The owner reported that it works both with `make ui-dev` on the Mac and on the Pi, from the binary `make build-pi` built (UI embedded, on `:8081`). The Makefile has since become a justfile, with the same recipe names.
 - ~~Whether a release built by GitHub Actions (D13) runs on the Pi.~~ Done on 2026-12-11. `just release 0.1.0` tagged `v0.1.0`, and the `release` workflow published `picontrol_0.1.0_linux_arm64.tar.gz` with `SHA256SUMS`. On the Pi, the owner downloaded both, `sha256sum -c` printed `OK`, and the unpacked `picontrol version` printed `v0.1.0`.
+- ~~The permissions and system facts step 5 (install, D7 and D9) depends on.~~ Done on 2026-12-11, read-only:
+  - `/dev/gpiochip11`–`15` are `root:gpio`, `/dev/spidev0.0` and `0.1` are `root:spi`, `/dev/i2c-1` is `root:i2c`, and `/dev/input/event0` is `root:input`. All are mode `0660`. `/dev/gpiochip0` is a symlink to `gpiochip15`, from Raspberry Pi OS's `99-rp1-gpiochip0.rules`. **No udev rules of our own are needed**: membership in the four groups is enough.
+  - The groups exist: `gpio` (993), `spi` (995), `i2c` (994), `input` (102).
+  - `trip_point_*_temp` are `root:root`, mode `0644`. sysfs resets this at every boot.
+  - `/etc/polkit-1/rules.d` exists and is empty. `/usr/share/polkit-1/rules.d` holds the distribution's rules.
+  - systemd is version 252 (Debian 12).
+  - `pironman5` is disabled. `influxdb` is still enabled, and nothing had a connection open to port 8086.
+  - **Port 8080 is taken by Pi-hole** (`pihole-FTL`, on IPv4 and IPv6).
+  - **`config.txt` enables neither I2C nor SPI and loads no SunFounder overlay.** Its only active lines are Raspberry Pi OS's defaults (`dtparam=audio=on`, `vc4-kms-v3d`, `arm_64bit`, `arm_boost`, and the `[cm4]` and `[cm5]` sections). Yet `/dev/i2c-1` and `/dev/spidev0.0` exist, and `/boot/firmware/overlays/` holds `sunfounder-pironman5.dtbo` (and `sunfounder-pipower3.dtbo`). There is no other `.txt` config besides `cmdline.txt` and `issue.txt`.
+  - **The HAT EEPROM loads the overlay** (confirmed with `sudo vclog --msg`). The firmware log shows `Loaded overlay 'bcm2712d0'`, then `Loaded overlay 'sunfounder-pironman5.dtbo'`, and only then the `config.txt` lines (`dtparam: audio=on`, `vc4-kms-v3d-pi5`). The HAT overlay comes before `config.txt` is applied, and its name is logged with the `.dtbo` extension, unlike overlays from `config.txt`. `/proc/device-tree/hat/` shows `vendor` SunFounder, `product` Pironman 5, `product_id` 0x0132, `product_ver` 0x000a, `uuid` 9daeea78-0000-0132-000a-582369ac3e02.
+  - So I2C and SPI are on because the overlay's `status = "okay"` fragments switch them on (see "Device-tree overlay"). If the `.dtbo` file is removed, for example by uninstalling the SunFounder software, the firmware finds nothing to load for the HAT, and I2C and SPI are presumably gone after the next reboot. That is why the installer adds `dtparam=i2c_arm=on` and `dtparam=spi=on` to `config.txt` (D9). They are harmless alongside the overlay. The overlay also adds a `gpio-ir-receiver` on GPIO 13; picontrol doesn't need it.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.

@@ -18,7 +18,7 @@ type Config struct {
 
 // Server configures the web server.
 type Server struct {
-	// Listen is the address the HTTP server listens on, such as ":8080".
+	// Listen is the address the HTTP server listens on, such as ":8081".
 	Listen string `json:"listen"`
 }
 

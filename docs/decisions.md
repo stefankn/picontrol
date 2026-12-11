@@ -158,7 +158,7 @@ How the API does it (`internal/web/guard.go`):
 - On anything but GET and HEAD: an `Origin` header, if present, must name the host being served (403 otherwise). curl and other clients that send none are allowed. `Content-Type` must be `application/json` or `application/merge-patch+json` (415 otherwise). This holds for the system routes too (reboot, power off, restart), which have no body, so a cross-site form can't reach them.
 - The WebSocket uses the library's own Origin check, behind the same Host check.
 
-The listen address is a config option (default `:8080`), so it can be limited to one interface. It must not be exposed to the internet.
+The listen address is a config option (default `:8081`; Pi-hole and others often hold 8080), so it can be limited to one interface. It must not be exposed to the internet.
 
 ## D7. Run as a dedicated user, not root
 
@@ -194,9 +194,9 @@ This matters more than usual because of D6: anyone on the network can reach the 
 
 The two services can't share GPIO 6, SPI0, the OLED or the power button grab. Seen on the owner's Pi: SunFounder 1.2.7 keeps writing to `/dev/spidev0.0` even with its LEDs disabled, so picontrol's LEDs flicker while it runs (research.md, "RGB LEDs"). The installer will:
 
-1. Stop and disable `pironman5.service` (and `influxdb.service` if nothing else uses it). Uninstalling the SunFounder software is left to the owner.
-2. Make sure I2C and SPI are enabled in `/boot/firmware/config.txt` (`dtparam=i2c_arm=on`, `dtparam=spi=on`), so the SunFounder overlay can be removed.
-3. Install the binary, the unit, the udev and polkit rules, and the default config.
+1. Stop and disable `pironman5.service`. It leaves `influxdb.service` alone (agreed with the owner): another program might use it. Disabling InfluxDB, and uninstalling the SunFounder software, are left to the owner.
+2. Make sure I2C and SPI are enabled in `/boot/firmware/config.txt` (`dtparam=i2c_arm=on`, `dtparam=spi=on`). Today they are on only because the HAT EEPROM makes the firmware load `sunfounder-pironman5.dtbo` (research.md, "The owner's Pi"). With these lines they stay on if that file is removed. Lines already present are left as they are. The change needs no reboot while the overlay is still there.
+3. Install the binary, the unit, the polkit rule and the default config. No udev rules are needed: the devices already belong to the `gpio`, `spi`, `i2c` and `input` groups (research.md).
 
 ## D10. Clean implementation, no copied GPL code
 
