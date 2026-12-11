@@ -3,6 +3,7 @@
   import { Activity, Fan, Lightbulb, Monitor, Settings, LoaderCircle } from '@lucide/svelte';
   import { live } from './lib/live.svelte';
   import Logo from './lib/Logo.svelte';
+  import PowerMenu from './lib/PowerMenu.svelte';
   import StatusPage from './routes/Status.svelte';
   import FanPage from './routes/Fan.svelte';
   import LEDsPage from './routes/LEDs.svelte';
@@ -64,7 +65,7 @@
         {/each}
       </ul>
     </nav>
-    <div class="navbar-end">
+    <div class="navbar-end gap-3">
       <span role="status" class="flex items-center gap-2 text-sm" title={connection}>
         <span class="inline-grid *:[grid-area:1/1]">
           {#if !live.connected}<span class="status status-warning animate-ping"></span>{/if}
@@ -72,6 +73,7 @@
         </span>
         <span class="max-sm:sr-only">{connection}</span>
       </span>
+      <PowerMenu />
     </div>
   </header>
 

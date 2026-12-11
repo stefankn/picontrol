@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { RotateCcw, RefreshCw, Power, CircleExclamationPoint } from '@lucide/svelte';
-  import { system } from '../lib/api';
   import { ConfigForm } from '../lib/form.svelte';
   import { live } from '../lib/live.svelte';
   import SaveBar from '../lib/SaveBar.svelte';
@@ -22,47 +20,6 @@
     shutdown: 'Shut down',
     reboot: 'Reboot',
   };
-
-  type Action = 'restart' | 'reboot' | 'poweroff';
-  const actions: Record<Action, { title: string; text: string; button: string; danger: boolean }> = {
-    restart: {
-      title: 'Restart picontrol?',
-      text: 'The service stops and systemd starts it again. This page reconnects by itself.',
-      button: 'Restart',
-      danger: false,
-    },
-    reboot: { title: 'Reboot the Pi?', text: 'Everything running on the Pi restarts.', button: 'Reboot', danger: true },
-    poweroff: {
-      title: 'Shut down the Pi?',
-      text: 'The Pi stays off until it is switched on again with the power button.',
-      button: 'Shut down',
-      danger: true,
-    },
-  };
-
-  let dialog: HTMLDialogElement;
-  let pending = $state<Action>('restart');
-  let busy = $state(false);
-  let error = $state<string | null>(null);
-
-  function ask(a: Action) {
-    pending = a;
-    error = null;
-    dialog.showModal();
-  }
-
-  async function confirm() {
-    busy = true;
-    try {
-      await system(pending);
-      live.expectingRestart = pending;
-      dialog.close();
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      busy = false;
-    }
-  }
 
   const yesNo = (b: boolean) => (b ? 'yes' : 'no');
 </script>
@@ -136,33 +93,5 @@
       </dl>
     </div>
   </div>
-
-  <div class="card bg-base-100 shadow-sm">
-    <div class="card-body p-4">
-      <h2 class="card-title text-base">Power</h2>
-      <div class="flex flex-wrap gap-2">
-        <button class="btn" onclick={() => ask('restart')}><RotateCcw class="size-4" />Restart picontrol</button>
-        <button class="btn btn-warning btn-soft" onclick={() => ask('reboot')}><RefreshCw class="size-4" />Reboot</button>
-        <button class="btn btn-error btn-soft" onclick={() => ask('poweroff')}><Power class="size-4" />Shut down</button>
-      </div>
-    </div>
-  </div>
 </div>
 
-<dialog bind:this={dialog} class="modal">
-  <div class="modal-box">
-    <h3 class="text-lg font-bold">{actions[pending].title}</h3>
-    <p class="py-4">{actions[pending].text}</p>
-    {#if error}
-      <div role="alert" class="alert alert-error alert-soft"><CircleExclamationPoint class="size-5" />{error}</div>
-    {/if}
-    <div class="modal-action">
-      <form method="dialog"><button class="btn btn-ghost" disabled={busy}>Cancel</button></form>
-      <button class="btn {actions[pending].danger ? 'btn-error' : 'btn-primary'}" disabled={busy} onclick={confirm}>
-        {#if busy}<span class="loading loading-spinner loading-sm"></span>{/if}
-        {actions[pending].button}
-      </button>
-    </div>
-  </div>
-  <form method="dialog" class="modal-backdrop"><button>close</button></form>
-</dialog>
