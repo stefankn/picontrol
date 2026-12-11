@@ -20,7 +20,7 @@ The choices made for picontrol, our replacement for SunFounder's Pironman 5 soft
 | D10 | Clean implementation, no copied GPL code | Proposed |
 | D11 | Short in-memory history, no InfluxDB | Proposed |
 | D12 | Go libraries | Proposed |
-| D13 | Releases built by GitHub Actions from `v*` tags | Proposed |
+| D13 | Releases built by GitHub Actions from `v*` tags | Decided |
 
 ## D1. Write our own service
 
@@ -231,7 +231,7 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 
 ## D13. Releases built by GitHub Actions from `v*` tags
 
-**Status:** Proposed
+**Status:** Decided. Agreed with the owner; `v0.1.0` was released this way and verified on the Pi (research.md, "The owner's Pi").
 
 - A release is a semver tag `vX.Y.Z` on `main`, or `vX.Y.Z-rc.N` and the like for a pre-release. `just release X.Y.Z` checks that the tree is clean, that `main` matches `origin/main` and that the tag is new. It then runs `just vet test check`, creates the annotated tag and pushes it.
 - The tag starts `.github/workflows/release.yml`. It runs `just ui vet test check`, then `just dist`, and publishes a GitHub release with generated notes. A tag with a `-` becomes a pre-release. It uses the built-in `GITHUB_TOKEN` and needs no secrets. `workflow_dispatch` with a tag builds an existing tag again and replaces its assets.

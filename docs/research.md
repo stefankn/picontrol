@@ -290,4 +290,5 @@ What they mean:
   - A `PATCH` changed the LEDs at once, and `null` put the defaults back. Out-of-range values gave 400, a foreign `Host` gave 421, and a foreign `Origin` gave 403.
   - `POST /api/system/restart` made picontrol exit with status 3.
 - ~~Whether the Svelte UI works.~~ Done on 2026-12-11. The owner reported that it works both with `make ui-dev` on the Mac and on the Pi, from the binary `make build-pi` built (UI embedded, on `:8081`). The Makefile has since become a justfile, with the same recipe names.
+- ~~Whether a release built by GitHub Actions (D13) runs on the Pi.~~ Done on 2026-12-11. `just release 0.1.0` tagged `v0.1.0`, and the `release` workflow published `picontrol_0.1.0_linux_arm64.tar.gz` with `SHA256SUMS`. On the Pi, the owner downloaded both, `sha256sum -c` printed `OK`, and the unpacked `picontrol version` printed `v0.1.0`.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.
