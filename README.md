@@ -12,7 +12,7 @@
 
 picontrol drives the hardware of the [Pironman 5](https://www.sunfounder.com/products/pironman-5) case: the OLED display, the RGB LEDs, the case fans, the CPU fan curve and the power button. It is one Go binary with an embedded web UI. There is no Python, no virtualenv and no database to install.
 
-> **Status: early development.** The config package and the read-only hardware status are done; the drivers that control the hardware and the web UI are still being written. It does not replace the SunFounder software yet.
+> **Status: works, not yet installable.** All the parts work and have been tested on a Pironman 5 (`0306V10`): the CPU fan curve, the case fans, the LEDs, the OLED, the power button, the HTTP API and the web UI. Still missing: the installer (systemd unit, polkit rule, install script). Until it exists, picontrol is started by hand, as root, with the SunFounder service stopped.
 
 This is an unofficial project. It isn't affiliated with or endorsed by SunFounder.
 
@@ -46,12 +46,31 @@ The Pironman 5 Max, Mini, Pro Max, UPS and NAS models are not supported yet. Pin
 
 ## Try it
 
-You need Go 1.27 or later, Node.js with npm (for the web UI) and [just](https://just.systems/) on the machine you build on.
+### Get the binary
+
+Each [release](https://github.com/stefankn/picontrol/releases) has a `linux_arm64` tarball and a `SHA256SUMS` file. On the Pi:
 
 ```sh
-just build-pi        # bin/picontrol for linux/arm64
+v=0.1.0
+curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/picontrol_${v}_linux_arm64.tar.gz
+curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/SHA256SUMS
+sha256sum -c SHA256SUMS
+tar xzf picontrol_${v}_linux_arm64.tar.gz
+cp picontrol_${v}_linux_arm64/picontrol /tmp/picontrol
+/tmp/picontrol version
+```
+
+Or build it yourself. You need Go 1.27 or later, Node.js with npm (for the web UI) and [just](https://just.systems/) on the machine you build on:
+
+```sh
+just build-pi        # bin/picontrol for linux/arm64, web UI embedded
 scp bin/picontrol <pi>:/tmp/picontrol
-ssh <pi> /tmp/picontrol probe -watch 1s
+```
+
+### Look at the hardware
+
+```sh
+/tmp/picontrol probe -watch 1s
 ```
 
 `probe` prints what picontrol finds on the Pi:
@@ -86,22 +105,18 @@ Button:       pwr_button at /dev/input/event0, readable
 20:25:03  temp 43.5 °C  step 0  rpm 0
 ```
 
-Running the service itself (`sudo /tmp/picontrol -config … -state-dir …`) writes the fan curve from the config (`fan.trips_c`) to the kernel's trip points, so it needs root. It first saves the trips the kernel had in the state directory (default `/var/lib/picontrol`). `picontrol restore-trips -state-dir …` writes them back. A reboot also resets them to the kernel's defaults.
+### Run the service
 
-### From a release
-
-Each [release](https://github.com/stefankn/picontrol/releases) has a `linux_arm64` tarball and a `SHA256SUMS` file. On the Pi:
+Stop the SunFounder service first. Both programs drive the same SPI bus and GPIO line, so the LEDs flicker and the case fans can't be claimed while it runs:
 
 ```sh
-v=1.0.0
-curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/picontrol_${v}_linux_arm64.tar.gz
-curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/SHA256SUMS
-sha256sum -c SHA256SUMS
-tar xzf picontrol_${v}_linux_arm64.tar.gz
-picontrol_${v}_linux_arm64/picontrol version
+sudo systemctl stop pironman5
+sudo /tmp/picontrol -config /tmp/picontrol.json -state-dir /tmp/picontrol-state
 ```
 
-There is no installer yet; the systemd unit and the rules come in a later step.
+The web UI is then at `http://<pi>:8080/`; set `server.listen` in the config if that port is taken. A missing config file means all defaults.
+
+The service needs root for now, because it writes the fan curve from the config (`fan.trips_c`) to the kernel's trip points. It first saves the trips the kernel had in the state directory (default `/var/lib/picontrol`), and `picontrol restore-trips -state-dir …` writes them back. A reboot also resets them to the kernel's defaults. Once installed, picontrol will run as its own user, with only the trip point files made writable for it.
 
 ## Development
 
@@ -124,16 +139,20 @@ internal/hw/        hardware drivers
 internal/control/   case fans, LED effects, OLED paging, button gestures and actions
 internal/oled/      the OLED pages: layout, icons, font
 internal/stats/     CPU, memory, IP and disk readings
-internal/web/       HTTP API, WebSocket, a placeholder page until the UI exists
-web/                Svelte source (planned)
+internal/web/       HTTP API, WebSocket, serving the UI
+web/                Svelte 5 UI (Tailwind CSS, daisyUI), embedded from web/dist
+web/mock/           mock backend for just ui-dev
 docs/               research and design decisions
+.github/workflows/  ci (checks on main and pull requests) and release (on v* tags)
 ```
+
+To release, run `just release X.Y.Z` on a clean, pushed `main`. It runs the checks, tags `vX.Y.Z` and pushes the tag. GitHub Actions then builds the tarball and publishes the release.
 
 The config file is `/etc/picontrol/config.json`. It has one section per part: `server`, `hardware`, `fan`, `leds`, `oled` and `button`. Keys missing from the file take their default values.
 
 ### API
 
-picontrol serves its API on `server.listen` (default `:8080`). There is no login, so keep it on the home network (D6). Until the Svelte UI exists, `/` shows a placeholder page with the live status and config.
+picontrol serves its API on `server.listen` (default `:8080`). There is no login, so keep it on the home network (D6). `/` serves the web UI. A binary built without the UI (`just go` with an empty `web/dist`) shows a placeholder page there instead, with the live status and config.
 
 | Route | Does |
 |---|---|
