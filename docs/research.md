@@ -284,4 +284,9 @@ What they mean:
   - `fuser` listed picontrol beside systemd-logind and thd: they keep the node open but get no events while the grab is held.
   - Ctrl-C ended picontrol within a second, so closing the device does end the blocked `Read`.
   - With the default mapping, a long press and release shut the Pi down cleanly (`systemctl poweroff`, as root).
+- ~~Whether the HTTP API and WebSocket work on the Pi.~~ Done on 2026-12-11, run as root with SunFounder's service stopped:
+  - **Port 8080 is already taken on the owner's Pi** by another program, so the test ran with `server.listen` set to `:8081`.
+  - From the Mac, the placeholder page at `http://pi.local:8081/` showed the status every second and the config updating live.
+  - A `PATCH` changed the LEDs at once, and `null` put the defaults back. Out-of-range values gave 400, a foreign `Host` gave 421, and a foreign `Origin` gave 403.
+  - `POST /api/system/restart` made picontrol exit with status 3.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.
