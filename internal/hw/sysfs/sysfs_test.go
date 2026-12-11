@@ -52,3 +52,16 @@ func TestMissingFile(t *testing.T) {
 		t.Errorf("err = %v, want not-exist", err)
 	}
 }
+
+func TestWriteInt(t *testing.T) {
+	p := write(t, "50000\n")
+	if err := WriteInt(p, 45500); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadInt(p); err != nil || got != 45500 {
+		t.Errorf("after WriteInt: %d, %v", got, err)
+	}
+	if err := WriteInt(filepath.Join(t.TempDir(), "nope"), 1); !os.IsNotExist(err) {
+		t.Errorf("WriteInt created a missing file: err = %v", err)
+	}
+}

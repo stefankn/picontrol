@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/stefankn/picontrol/internal/hw/cpufan"
 )
 
 // FieldError is one invalid value. Path names the field, such as
@@ -27,11 +29,7 @@ func (e ValidationErrors) Error() string {
 	return "invalid config: " + strings.Join(parts, "; ")
 }
 
-const (
-	minTripC = 30
-	maxTripC = 90
-	maxPin   = 27
-)
+const maxPin = 27
 
 var colorRE = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
@@ -53,8 +51,8 @@ func (c Config) Validate() error {
 	f := c.Fan
 	for i, t := range f.TripsC {
 		path := fmt.Sprintf("fan.trips_c[%d]", i)
-		if t < minTripC || t > maxTripC {
-			v.add(path, fmt.Sprintf("must be between %d and %d °C", minTripC, maxTripC))
+		if t < cpufan.MinTripC || t > cpufan.MaxTripC {
+			v.add(path, fmt.Sprintf("must be between %d and %d °C", cpufan.MinTripC, cpufan.MaxTripC))
 		} else if i > 0 && t <= f.TripsC[i-1] {
 			v.add(path, "must be higher than the previous trip")
 		}

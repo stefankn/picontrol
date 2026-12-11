@@ -1,4 +1,5 @@
-// Package sysfs reads the small text files in /sys and /proc/device-tree.
+// Package sysfs reads and writes the small text files in /sys and
+// /proc/device-tree.
 package sysfs
 
 import (
@@ -44,4 +45,18 @@ func ReadHexInt(path string) (int, error) {
 		return 0, fmt.Errorf("%s: %w", path, err)
 	}
 	return int(n), nil
+}
+
+// WriteInt writes a decimal integer to an existing file, such as a sysfs
+// trip point. It never creates the file.
+func WriteInt(path string, n int) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(strconv.Itoa(n) + "\n"); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }

@@ -5,15 +5,19 @@
 //
 //	picontrol [-config path]       run the service
 //	picontrol probe [-watch 1s]    print the hardware found, read-only
+//	picontrol restore-trips        put back the CPU fan trips saved at boot
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/stefankn/picontrol/internal/config"
@@ -22,15 +26,19 @@ import (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "probe" {
-		if err := probe(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "picontrol probe:", err)
-			os.Exit(1)
+	if len(os.Args) > 1 {
+		sub := map[string]func([]string) error{"probe": probe, "restore-trips": restoreTrips}[os.Args[1]]
+		if sub != nil {
+			if err := sub(os.Args[2:]); err != nil {
+				fmt.Fprintf(os.Stderr, "picontrol %s: %v\n", os.Args[1], err)
+				os.Exit(1)
+			}
+			return
 		}
-		return
 	}
 
 	configPath := flag.String("config", "/etc/picontrol/config.json", "path to the config file")
+	stateDir := flag.String("state-dir", defaultStateDir, "directory for state kept across restarts")
 	flag.Parse()
 
 	// journald adds its own timestamps.
@@ -44,13 +52,17 @@ func main() {
 	}))
 	slog.SetDefault(log)
 
-	if err := run(*configPath); err != nil {
+	if err := run(*configPath, *stateDir); err != nil {
 		fmt.Fprintln(os.Stderr, "picontrol:", err)
 		os.Exit(1)
 	}
 }
 
-func run(configPath string) error {
+// defaultStateDir is where picontrol keeps state, such as the CPU fan trips
+// the kernel had at boot. The systemd unit's StateDirectory creates it.
+const defaultStateDir = "/var/lib/picontrol"
+
+func run(configPath, stateDir string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -68,17 +80,20 @@ func run(configPath string) error {
 		"case_fan_mode", cfg.Fan.CaseFanMode,
 		"trips_c", cfg.Fan.TripsC,
 	)
-	logHardware(cfg)
+	if fan := logHardware(cfg); fan != nil {
+		startFanCurve(ctx, store, fan, stateDir)
+	}
 
-	// Drivers and the web server are started here in later steps.
+	// The other drivers and the web server are started here in later steps.
 
 	<-ctx.Done()
 	slog.Info("shutting down")
 	return nil
 }
 
-// logHardware logs what was found, once, at startup.
-func logHardware(cfg config.Config) {
+// logHardware logs what was found, once, at startup. It returns the CPU
+// fan, or nil if there is no thermal zone.
+func logHardware(cfg config.Config) *cpufan.Fan {
 	h, err := hat.Detect("/")
 	if err != nil {
 		slog.Warn("reading the HAT failed; assuming 0306V10", "err", err)
@@ -96,7 +111,7 @@ func logHardware(cfg config.Config) {
 	fan, err := cpufan.Open("/")
 	if err != nil {
 		slog.Warn("no thermal zone; CPU fan control unavailable", "err", err)
-		return
+		return nil
 	}
 	if fan.FellBack {
 		slog.Warn("no thermal zone of type cpu-thermal; using " + fan.Zone())
@@ -109,14 +124,51 @@ func logHardware(cfg config.Config) {
 		slog.Info("trip point", "zone", fan.Zone(), "index", t.Index, "type", t.Type, "temp_c", t.TempC, "hyst_c", t.HystC)
 	}
 	if !fan.HasFan() {
-		slog.Warn("no pwm-fan cooling device; running without CPU fan control")
-		return
+		slog.Warn("no pwm-fan cooling device; the trips are still set, but there is no fan to read")
+		return fan
 	}
 	maxStep, err := fan.MaxStep()
 	if err != nil {
 		slog.Warn("reading max_state failed", "err", err)
 	}
 	slog.Info("CPU fan", "cooling_device", fan.CoolingDevice(), "max_state", maxStep)
+	return fan
+}
+
+// startFanCurve writes the config's fan curve to the kernel's trip points
+// now and after every change to it (D5). The kernel does the control, so
+// nothing needs undoing when picontrol stops. Failures are logged; the
+// kernel then keeps the curve it had.
+func startFanCurve(ctx context.Context, store *config.Store, fan *cpufan.Fan, stateDir string) {
+	active, err := fan.ActiveTrips()
+	if err != nil {
+		slog.Warn("reading trip points failed; fan curve control off", "err", err)
+		return
+	}
+	if len(active) != cpufan.CurveSteps {
+		slog.Warn("fan curve control off", "err", cpufan.ErrCurveShape, "active_trips", len(active))
+		return
+	}
+	if err := fan.SaveOriginal("/", filepath.Join(stateDir, cpufan.OriginalFile)); err != nil {
+		// Without the originals, uninstalling can't put them back before
+		// a reboot. That is no reason to leave the user's curve unset.
+		slog.Warn("saving the kernel's trip points failed", "err", err)
+	}
+
+	curves := config.Watch(ctx, store, func(c config.Config) [cpufan.CurveSteps]float64 { return c.Fan.TripsC })
+	go func() {
+		for curve := range curves {
+			err := fan.SetCurve(curve)
+			switch {
+			case errors.Is(err, fs.ErrPermission):
+				slog.Warn("writing the fan curve needs write access to the trip points (run as root, or see D7)", "err", err)
+			case err != nil:
+				slog.Warn("writing the fan curve failed", "err", err)
+			default:
+				slog.Info("fan curve set", "zone", fan.Zone(), "trips_c", curve)
+			}
+		}
+	}()
 }
 
 // override returns the config's value when it is set, else the detected one.

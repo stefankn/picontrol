@@ -78,6 +78,8 @@ CPU fan:      cooling_device0, max_state 4
 20:25:03  temp 43.5 °C  step 0  rpm 0
 ```
 
+Running the service itself (`sudo /tmp/picontrol -config … -state-dir …`) writes the fan curve from the config (`fan.trips_c`) to the kernel's trip points, so it needs root. It first saves the trips the kernel had in the state directory (default `/var/lib/picontrol`). `picontrol restore-trips -state-dir …` writes them back. A reboot also resets them to the kernel's defaults.
+
 ## Development
 
 ```sh
@@ -89,7 +91,7 @@ make build-pi    # GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 The project uses pure Go libraries only, so the binary cross-compiles without a C toolchain.
 
 ```
-cmd/picontrol/      main, and the probe command
+cmd/picontrol/      main, and the probe and restore-trips commands
 internal/config/    load, validate and save the config; notify subscribers
 internal/hw/        hardware drivers
 internal/control/   fan curve, LED effects, OLED pages, button actions (planned)

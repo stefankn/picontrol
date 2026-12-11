@@ -88,11 +88,13 @@ The fan has 5 speed steps (`max_state` 4), which match the 5 levels of the defau
 **Chosen, option A: program the kernel's trip points.** picontrol writes the curve into the kernel's thermal zone. The kernel then does the actual control, and picontrol only reads `cur_state` to drive the case fans and the UI.
 
 - The curve is 4 temperatures, one per fan step. picontrol finds the trips whose type is `active` and never touches the `critical` trip (110 °C).
-- Validation: the 4 values must be strictly increasing and between 30 °C and 90 °C. Values are written in millidegrees.
+- Validation: the 4 values must be strictly increasing and between 30 °C and 90 °C. Values are written in millidegrees. The driver (`cpufan.SetCurve`) checks again, after rounding to millidegrees, and doesn't rely on the config's check.
+- Write order: first the trips that go up, from the highest down, then those that go down, from the lowest up. The trips stay strictly increasing after every single write, so the kernel never sees two trips swap places. Trips that keep their value aren't written. After writing, the trips are read back, and any difference is reported.
 - The hysteresis is read-only at runtime and stays at 5 °C. The UI shows it, but doesn't let it be edited. Changing it needs `dtparam=fan_tempN_hyst=…` in `config.txt` and a reboot; that is left for later.
 - Fail-safe for free: if picontrol stops or crashes, the kernel keeps running the user's curve.
 - Trip points reset to the kernel defaults on reboot, so picontrol writes them again at startup. Until then, the defaults apply, which are SunFounder's curve.
-- On uninstall, the original trip values are restored.
+- On uninstall, the original trip values are restored. At startup, before the first write, picontrol saves the active trips to `/var/lib/picontrol/original-trips.json`, together with the boot ID (`/proc/sys/kernel/random/boot_id`). A restart in the same boot finds its own boot ID there and leaves the file alone, so the file always holds the kernel's values, not picontrol's. `picontrol restore-trips` writes them back; the uninstall script runs it. picontrol does not restore them when it stops (see fail-safe above).
+- If the zone doesn't have exactly 4 active trips, or a write fails, picontrol logs a warning and leaves the kernel's curve as it is.
 - The case fans follow the kernel's fan step: they run when `cur_state` is at or above the configured case fan mode, as SunFounder does.
 
 **Rejected, option B: overwrite `cur_state` once a second.** This was the fallback in case the trip points were read-only, as pm_auto does on Ubuntu. It races with the kernel, which overwrites the value whenever the temperature crosses one of its own trips. It isn't needed, since the trips are writable.
@@ -120,6 +122,7 @@ The listen address is a config option (default `:8080`), so it can be limited to
 **Status:** Proposed
 
 - The service runs as a system user `picontrol` in the groups `gpio`, `spi`, `i2c`, `input`.
+- State that must outlive a restart lives in `/var/lib/picontrol` (`StateDirectory=picontrol` in the unit; `-state-dir` overrides it). For now that's only the original trip points (D5).
 - Root is needed only for the thermal sysfs files. `ExecStartPre=+` (the `+` runs that one step as root) gives the `picontrol` group write access to the `active` trips' `trip_point_N_temp` files (D5). Nothing else in sysfs needs to be writable.
 - Reboot and shutdown go through logind over D-Bus, with a polkit rule allowing the `picontrol` user to call them.
 
