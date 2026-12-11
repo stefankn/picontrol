@@ -93,9 +93,11 @@ func run(configPath, stateDir string) error {
 	var wg sync.WaitGroup
 	wg.Go(func() { control.NewCaseFans(step, h.HasFanLED()).Run(ctx, store) })
 	wg.Go(func() { control.NewLEDs().Run(ctx, store) })
-	// The power button will call the OLED's Next, Prev and Wake.
 	display := control.NewOLED(control.NewSampler("/", fan).Sample)
 	wg.Go(func() { display.Run(ctx, store) })
+	// The button's actions page the OLED and power off. Closing the device
+	// releases its grab, which hands the button back to systemd-logind.
+	wg.Go(func() { control.NewButton(display, control.SystemPower).Run(ctx, store) })
 
 	// The other drivers and the web server are started here in later steps.
 

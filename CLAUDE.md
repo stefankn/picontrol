@@ -20,7 +20,7 @@ Decided items are settled with the owner; don't reopen them without a new reason
      - 2c. ~~Case fans (GPIO)~~ Done: `internal/hw/gpio` (line by chip label, go-gpiocdev), `internal/control/casefans.go` (follows the fan step, fails on), case fan line in `probe`. Verified on the owner's Pi (see research.md).
      - 2d. ~~WS2812 LEDs over SPI~~ Done: `internal/hw/ws2812` (encoder, raw spidev), `internal/control/leds.go` (the seven effects with SunFounder's timing, applied live), LED line in `probe`. Verified on the owner's Pi (see research.md).
      - 2e. ~~OLED~~ Done: `internal/hw/ssd1306` (raw i2c-dev), `internal/stats` (CPU, memory, IPs, disks), `internal/oled` (the four pages, own icons, Go font, golden ASCII tests: `go test ./internal/oled -update` rewrites them), `internal/control/oled.go` (paging, sleep and wake through `Next`/`Prev`/`Wake`), OLED line in `probe`. Verified on the owner's Pi (see research.md).
-     - 2f. Still to do: the power button, which calls the OLED's `Next`/`Prev`/`Wake`.
+     - 2f. Power button: written, still to verify on the Pi. `internal/hw/evdev` (raw evdev, exclusive grab), `internal/control/gestures.go` (click, double click, long press), `internal/control/button.go` (actions: OLED paging, the "POWER OFF" screen, `systemctl poweroff/reboot`), button line in `probe`.
   3. HTTP API and WebSocket (D6).
   4. Svelte UI (D4).
   5. systemd unit, udev/polkit rules, install script (D7, D9).

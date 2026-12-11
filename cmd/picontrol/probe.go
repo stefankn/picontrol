@@ -13,6 +13,7 @@ import (
 
 	"github.com/stefankn/picontrol/internal/config"
 	"github.com/stefankn/picontrol/internal/hw/cpufan"
+	"github.com/stefankn/picontrol/internal/hw/evdev"
 	"github.com/stefankn/picontrol/internal/hw/gpio"
 	"github.com/stefankn/picontrol/internal/hw/hat"
 	"github.com/stefankn/picontrol/internal/hw/sysfs"
@@ -46,6 +47,7 @@ func probe(args []string) error {
 		printCaseFan(out)
 		printLEDs(*root, out)
 		printOLED(*root, out)
+		printButton(*root, out)
 		return nil
 	}
 	zone := fan.Zone()
@@ -72,6 +74,7 @@ func probe(args []string) error {
 	printCaseFan(out)
 	printLEDs(*root, out)
 	printOLED(*root, out)
+	printButton(*root, out)
 
 	printStatus(out, fan)
 	if *watch <= 0 {
@@ -152,6 +155,23 @@ func printOLED(root string, out io.Writer) {
 		state = "missing (I2C not enabled?)"
 	}
 	fmt.Fprintf(out, "OLED:         %s %s, display expected at %#x\n", dev, state, o.Address)
+}
+
+// printButton finds the power button's event node and checks that it can
+// be read. It doesn't grab the device, so presses still reach their usual
+// reader.
+func printButton(root string, out io.Writer) {
+	name := config.Default().Button.DeviceName
+	path, err := evdev.Find(root, name)
+	if err != nil {
+		fmt.Fprintf(out, "Button:       %s not found (%v)\n", name, err)
+		return
+	}
+	state := "readable"
+	if err := evdev.CanRead(filepath.Join(root, path)); err != nil {
+		state = fmt.Sprintf("not readable (%v)", err)
+	}
+	fmt.Fprintf(out, "Button:       %s at %s, %s\n", name, path, state)
 }
 
 func expected(b bool) string {

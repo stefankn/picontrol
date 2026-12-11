@@ -58,6 +58,16 @@ func Render(page string, s Snapshot, opt Options, t time.Duration) *image.Gray {
 	return c.finish()
 }
 
+// PowerOff draws the screen shown while the power button is held for a
+// shutdown. It is safe to call from several goroutines.
+func PowerOff() *image.Gray {
+	renderMu.Lock()
+	defer renderMu.Unlock()
+	c := newCanvas()
+	centred(c, 8, iconPower, "POWER OFF")
+	return c.finish()
+}
+
 // mix: three rows of 20 px icons with a value beside each, 2 px apart:
 // one IP at a time, CPU use and temperature, RAM use. The icons stand in
 // for labels, which don't fit with spacing between the rows.

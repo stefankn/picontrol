@@ -41,12 +41,14 @@ const (
 	eventNext oledEvent = iota
 	eventPrev
 	eventWake
+	eventShutdown
 )
 
 // OLED shows the configured pages on the display, as SunFounder does
 // (docs/research.md, "OLED display"): pages change only through Next and Prev,
-// which the power button will call; the display sleeps after the
-// configured timeout and wakes through Next or Wake.
+// which the power button calls; the display sleeps after the configured
+// timeout and wakes through Next or Wake. ShowShutdown puts up the power
+// off screen until the next event.
 type OLED struct {
 	Open   func(bus, addr int) (Display, error)
 	Sample func() oled.Snapshot
@@ -81,7 +83,12 @@ func (o *OLED) Next() { o.send(eventNext) }
 func (o *OLED) Prev() { o.send(eventPrev) }
 
 // Wake wakes the display, or keeps it awake, without changing the page.
+// It also takes down the power off screen.
 func (o *OLED) Wake() { o.send(eventWake) }
+
+// ShowShutdown wakes the display and shows the power off screen instead of
+// the page, without sleeping, until Next, Prev or Wake.
+func (o *OLED) ShowShutdown() { o.send(eventShutdown) }
 
 func (o *OLED) send(e oledEvent) {
 	select {
@@ -145,6 +152,7 @@ type oledRunner struct {
 	pageStart time.Time // when the page was first shown, for scrolling
 	awake     bool
 	wokeAt    time.Time // the sleep timeout counts from here
+	shutdown  bool      // the power off screen is up
 
 	retryAt time.Time
 	openErr string
@@ -174,6 +182,17 @@ func (r *oledRunner) apply(cfg oledSettings, now time.Time) {
 
 func (r *oledRunner) event(e oledEvent, now time.Time) {
 	if r.display == nil {
+		return
+	}
+	if e == eventShutdown {
+		r.wake(now)
+		r.shutdown = true
+		return
+	}
+	if r.shutdown {
+		// Back from the power off screen, on the page it covered.
+		r.shutdown = false
+		r.wake(now)
 		return
 	}
 	switch e {
@@ -251,14 +270,21 @@ func (r *oledRunner) step(now time.Time) {
 		r.wokeAt, r.pageStart = now, now
 		slog.Info("OLED opened", "bus", r.cfg.Bus, "address", r.cfg.Addr, "pages", r.cfg.Pages)
 	}
-	if r.awake && r.cfg.Sleep > 0 && now.Sub(r.wokeAt) >= r.cfg.Sleep {
+	if r.awake && !r.shutdown && r.cfg.Sleep > 0 && now.Sub(r.wokeAt) >= r.cfg.Sleep {
 		r.sleep()
 	}
-	if !r.awake || len(r.cfg.Pages) == 0 {
+	var img *image.Gray
+	switch {
+	case !r.awake:
 		return
+	case r.shutdown:
+		img = oled.PowerOff()
+	case len(r.cfg.Pages) == 0:
+		return
+	default:
+		opt := oled.Options{Fahrenheit: r.cfg.Fahrenheit, Scroll: r.cfg.Scroll}
+		img = oled.Render(r.cfg.Pages[r.page], r.o.Sample(), opt, now.Sub(r.pageStart))
 	}
-	opt := oled.Options{Fahrenheit: r.cfg.Fahrenheit, Scroll: r.cfg.Scroll}
-	img := oled.Render(r.cfg.Pages[r.page], r.o.Sample(), opt, now.Sub(r.pageStart))
 	if err := r.display.Show(img); err != nil {
 		if err.Error() != r.showErr {
 			slog.Warn("drawing the OLED failed", "err", err)
@@ -278,6 +304,8 @@ func (r *oledRunner) wait(now time.Time) time.Duration {
 		return max(r.retryAt.Sub(now), r.o.Tick)
 	case !r.awake:
 		return time.Hour // until an event wakes it
+	case r.shutdown:
+		return time.Hour // until an event takes it down
 	case r.cfg.Sleep > 0:
 		return max(min(r.o.Tick, r.wokeAt.Add(r.cfg.Sleep).Sub(now)), time.Millisecond)
 	default:
@@ -295,7 +323,7 @@ func (r *oledRunner) close() {
 		slog.Warn("switching the OLED off failed", "err", err)
 	}
 	r.display.Close()
-	r.display, r.awake = nil, false
+	r.display, r.awake, r.shutdown = nil, false, false
 	r.retryAt = time.Time{}
 }
 

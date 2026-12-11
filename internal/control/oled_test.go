@@ -249,3 +249,27 @@ func TestOLEDRetryOpen(t *testing.T) {
 	r.mu.Unlock()
 	r.waitPage("performance")
 }
+
+func TestOLEDShutdownScreen(t *testing.T) {
+	r := newOLEDRig(t, func(c *config.OLED) { c.SleepTimeoutS = 1 })
+	r.start()
+	r.waitPage("performance")
+	d := r.display(0)
+	r.waitFor("sleep", func() bool { _, on, _, _ := d.state(); return !on })
+
+	r.o.ShowShutdown() // wakes the display
+	powerOff := oled.PowerOff()
+	r.waitFor("power off screen", func() bool {
+		last, on, _, _ := d.state()
+		return on && last != nil && bytes.Equal(last.Pix, powerOff.Pix)
+	})
+	time.Sleep(1100 * time.Millisecond) // past the sleep timeout
+	if last, on, _, _ := d.state(); !on || !bytes.Equal(last.Pix, powerOff.Pix) {
+		t.Fatal("the power off screen went to sleep")
+	}
+
+	r.o.Next() // takes it down, on the same page
+	r.waitPage("performance")
+	r.o.Next()
+	r.waitPage("disk")
+}

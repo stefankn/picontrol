@@ -65,25 +65,35 @@ func TestPages(t *testing.T) {
 		{"disk-none", "disk", none, Options{Scroll: scroll}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := ASCII(Render(tc.page, tc.s, tc.opt, tc.t))
-			path := filepath.Join("testdata", tc.name+".txt")
-			if *update {
-				if err := os.MkdirAll("testdata", 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				return
-			}
-			want, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatalf("%v (run with -update to create it)", err)
-			}
-			if got != string(want) {
-				t.Errorf("%s differs from %s (run with -update to accept):\n%s", tc.name, path, got)
-			}
+			golden(t, tc.name, ASCII(Render(tc.page, tc.s, tc.opt, tc.t)))
 		})
+	}
+}
+
+func TestPowerOff(t *testing.T) {
+	golden(t, "power-off", ASCII(PowerOff()))
+}
+
+// golden compares got with testdata/<name>.txt, or rewrites that file with
+// -update.
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", name+".txt")
+	if *update {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run with -update to create it)", err)
+	}
+	if got != string(want) {
+		t.Errorf("%s differs from %s (run with -update to accept):\n%s", name, path, got)
 	}
 }
 

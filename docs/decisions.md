@@ -125,6 +125,15 @@ Also:
 - `mix` differs from SunFounder's layout: three evenly spaced rows of a 20 px icon and a value (IP; CPU and temperature; RAM), without the "CPU"/"TEMP"/"RAM" labels. With the labels, the rows touched (owner's feedback on the Pi). `performance` keeps its labels.
 - Sizes use powers of 1024, as `df -h` and `free -h` show them. A frame is only sent over I2C when it differs from the last one.
 - When disabled, and when picontrol stops, the display is blanked, switched off and the bus released.
+- The `show_shutdown_screen` button action wakes the display and shows "POWER OFF" (own power icon) instead of the page. It doesn't sleep, and the next `Next`, `Prev` or `Wake` takes it down on the page it covered; a failed shutdown calls `Wake`.
+
+**Power button** (also not a separate decision):
+
+- picontrol reads the raw evdev node of the device named `button.device_name` (`pwr_button`, `/dev/input/event0` on the owner's Pi) and holds its exclusive grab (`EVIOCGRAB`), so systemd-logind, whose default is `HandlePowerKey=poweroff`, never sees the presses (research.md, "The owner's Pi").
+- If the grab fails because another process holds it, picontrol doesn't use the button: logind would act on the same presses, so a click to change the page could power the Pi off. It logs an error and tries again every 10 s. SunFounder's library uses the button anyway. Agreed with the owner.
+- Gestures use SunFounder's timings: a second press within 250 ms of a click's release makes a double click; holding for 2 s is a long press, reported once while held. A click is reported 250 ms after its release.
+- The release after a long press is `long_press_released` whatever the press's length. SunFounder shows "POWER OFF" at 2 s but doesn't shut down when the press lasted over 5 s; picontrol does what the screen says.
+- When the button is disabled, picontrol closes the device, and the button goes back to logind: a press then powers the Pi off.
 
 ## D6. Home network only, no login
 
@@ -145,7 +154,7 @@ The listen address is a config option (default `:8080`), so it can be limited to
 - The service runs as a system user `picontrol` in the groups `gpio`, `spi`, `i2c`, `input`.
 - State that must outlive a restart lives in `/var/lib/picontrol` (`StateDirectory=picontrol` in the unit; `-state-dir` overrides it). For now that's only the original trip points (D5).
 - Root is needed only for the thermal sysfs files. `ExecStartPre=+` (the `+` runs that one step as root) gives the `picontrol` group write access to the `active` trips' `trip_point_N_temp` files (D5). Nothing else in sysfs needs to be writable.
-- Reboot and shutdown go through logind over D-Bus, with a polkit rule allowing the `picontrol` user to call them.
+- Reboot and shutdown run `systemctl poweroff` and `systemctl reboot`, which ask logind. A polkit rule allows the `picontrol` user `org.freedesktop.login1.power-off`, `power-off-multiple-sessions`, `reboot` and `reboot-multiple-sessions`. Polkit on the owner's Pi is version 122, so the rule is a JavaScript `.rules` file. Running `systemctl` rather than calling logind over D-Bus saves a dependency; agreed with the owner.
 
 This matters more than usual because of D6: anyone on the network can reach the API, so the process should hold as little power as possible.
 
@@ -196,11 +205,11 @@ A ring buffer of about one hour of samples (temperature, fan level, RPM, CPU, RA
 | SPI | Raw spidev through `golang.org/x/sys/unix` (`internal/hw/ws2812`). The LEDs need only mode 0, 8 bits, the clock and one `write` per frame: about 40 lines, no new dependency and no periph host initialisation. `x/sys` is already there through go-gpiocdev. |
 | OLED | Own SSD1306 driver (init sequence from the datasheet). Pages drawn with `image` and `golang.org/x/image/font/opentype`, in Go Medium from `golang.org/x/image/font/gofont` (BSD licence). |
 | WS2812 over SPI | Own encoder: each data bit becomes one SPI byte at 6.4 MHz, as `neopixel_spi` does (research.md, "RGB LEDs"). |
-| Power button | `github.com/holoplot/go-evdev`, with an exclusive grab like pm_auto |
+| Power button | Raw evdev through `golang.org/x/sys/unix` (`internal/hw/evdev`): find the node in `/proc/bus/input/devices`, `EVIOCGRAB`, then read 24-byte `input_event` records. Like SPI and I2C, no new dependency. Agreed with the owner. |
 | System stats | Own small readers of `/proc` and `/sys` (`internal/stats`): CPU from `/proc/stat`, memory from `/proc/meminfo`, disks from `/proc/mounts` and `statfs`, IPs from `net.Interfaces`. gopsutil can still come in if step 3 needs much more. |
 | HTTP | standard library `net/http` |
 | WebSocket | `github.com/coder/websocket` |
-| Shutdown/reboot | `github.com/godbus/dbus/v5`, calling logind |
+| Shutdown/reboot | `systemctl poweroff` / `systemctl reboot` through `os/exec` (D7). Agreed with the owner. |
 
 ## Open questions
 
