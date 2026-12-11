@@ -74,7 +74,8 @@ Trips:
   3  active      67.5 °C  hyst 5.0 °C
   4  active      75.0 °C  hyst 5.0 °C
 CPU fan:      cooling_device0, max_state 4
-20:18:04  temp 52.6 °C  step 1  rpm 3120
+20:25:02  temp 43.5 °C  step 0  rpm 0
+20:25:03  temp 43.5 °C  step 0  rpm 0
 ```
 
 ## Development

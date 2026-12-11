@@ -15,7 +15,7 @@ Decided items are settled with the owner; don't reopen them without a new reason
 - Next steps, in order:
   1. ~~Go project skeleton (layout in D3) and the config package (D8).~~ Done: `cmd/picontrol`, `internal/config`, `Makefile` (`make vet test build-pi`).
   2. Hardware drivers.
-     - 2a. ~~Read-only status~~ Done: `internal/hw/hat` (HAT revision), `internal/hw/cpufan` (thermal zone, trips, pwm-fan step, RPM), and `picontrol probe [-watch 1s]`, which prints them. Waiting for the owner to run it on the Pi.
+     - 2a. ~~Read-only status~~ Done: `internal/hw/hat` (HAT revision), `internal/hw/cpufan` (thermal zone, trips, pwm-fan step, RPM), and `picontrol probe [-watch 1s]`, which prints them. Verified on the owner's Pi (see research.md); the RPM at higher fan steps is still to be seen.
      - 2b. Still to do: case fans (GPIO), writing the CPU fan trip points (D5), WS2812 LEDs over SPI, OLED, power button.
   3. HTTP API and WebSocket (D6).
   4. Svelte UI (D4).

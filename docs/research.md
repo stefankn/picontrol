@@ -222,5 +222,12 @@ What they mean:
 - ~~Thermal policies.~~ Done: `policy` is `step_wise` and `available_policies` lists **only** `step_wise`. The `user_space` governor is not built into this kernel, so D5's first plan cannot work.
 - ~~Which gpiochip is the RP1 header.~~ Done: **`gpiochip15`**, label `pinctrl-rp1`, 54 lines. The other chips (`gpiochip11`–`14`, `gpio-brcmstb@…`) belong to the SoC itself. The number is neither 0 nor 4, which confirms that the chip must be found by its label.
 - ~~Whether the thermal zone's trip points can be written at runtime.~~ Done: trip temperatures are writable by root, hysteresis is not (see "Temperature levels").
+- ~~Whether picontrol's read-only probe finds the hardware.~~ Done on 2026-12-10, with `picontrol probe` and SunFounder's service still running:
+  - HAT read as `0306V10`.
+  - `thermal_zone0` has type `cpu-thermal`.
+  - The trips match the table under "Temperature levels".
+  - `pwm-fan` is `cooling_device0` with `max_state` 4.
+  - `fan1_input` exists and reads 0 RPM at step 0, at about 42 °C.
+  - Not yet seen: the RPM at higher steps.
 - The SPI clock and bit encoding that `neopixel_spi` uses, to copy in Go.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.
