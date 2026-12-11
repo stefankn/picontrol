@@ -1,0 +1,476 @@
+# picontrol's HTTP API (D15). Written by hand: change it together with the
+# handlers in server.go and the types in status.go and internal/config, then
+# run `just gen-types` for the UI's TypeScript types. The tests in
+# server_test.go check the routes and the answers against it.
+openapi: 3.1.0
+info:
+  title: picontrol API
+  # Replaced with the running version when the spec is served.
+  version: dev
+  summary: Controls a Pironman 5 case's OLED, LEDs and fans on a Raspberry Pi 5.
+  description: |
+    The API that picontrol's web UI uses. It is meant for the home network
+    only: there is no login (D6). To keep other web pages the browser opens
+    from using it, the server checks every request:
+
+    - The `Host` header must be an IP address, `localhost`, the Pi's hostname
+      or `<hostname>.local`; otherwise the answer is 421.
+    - Requests other than GET and HEAD must, if they carry an `Origin` header,
+      come from a page served by picontrol itself (403 otherwise), and must
+      have `Content-Type: application/json` or `application/merge-patch+json`,
+      even when they have no body (415 otherwise).
+    - No CORS headers are sent.
+
+    curl and other clients that send no `Origin` are allowed, for example:
+
+        curl -X PATCH -H 'Content-Type: application/json' \
+          -d '{"leds": {"color": "#ff0000"}}' http://pi.local:8081/api/config
+
+    Errors are JSON objects with an `error` message. Answers are never cached
+    (`Cache-Control: no-store`).
+  license:
+    name: Not yet decided (D10)
+    url: https://github.com/stefankn/picontrol
+externalDocs:
+  description: picontrol on GitHub
+  url: https://github.com/stefankn/picontrol
+tags:
+  - name: config
+    description: The settings, saved to /etc/picontrol/config.json and applied at once.
+  - name: status
+    description: What picontrol and the hardware report.
+  - name: system
+    description: Power off, reboot, restart picontrol.
+  - name: meta
+    description: This description.
+paths:
+  /api/info:
+    get:
+      tags: [status]
+      operationId: getInfo
+      summary: Version, HAT revision and the values the config allows
+      responses:
+        "200":
+          description: The info.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Info" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/config:
+    get:
+      tags: [config]
+      operationId: getConfig
+      summary: The whole config
+      responses:
+        "200":
+          description: The config.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+    patch:
+      tags: [config]
+      operationId: patchConfig
+      summary: Change the config
+      description: |
+        The body is a JSON merge patch (RFC 7396) of the config: it names only
+        the keys to change. The result is validated as a whole; if any value
+        is invalid, nothing changes and the answer lists every invalid value.
+        Otherwise the config is saved and applied, and the answer is the new
+        config. A `server.listen` change takes effect when picontrol next
+        starts.
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: "#/components/schemas/ConfigPatch" }
+            example: { leds: { color: "#ff0000", style: solid } }
+          application/json:
+            schema: { $ref: "#/components/schemas/ConfigPatch" }
+            example: { leds: { color: "#ff0000", style: solid } }
+      responses:
+        "200":
+          description: The config after the patch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+        "400":
+          description: >
+            The body is not a JSON object, or the patched config is invalid;
+            then `errors` lists each invalid value, unknown keys included.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error: invalid config
+                errors: [{ path: leds.brightness, message: must be between 0 and 100 }]
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413":
+          description: The patch is larger than 64 KiB.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/status:
+    get:
+      tags: [status]
+      operationId: getStatus
+      summary: The latest status sample
+      description: >
+        The newest of the samples taken once a second, as the WebSocket
+        sends them. Values that can't be read are null.
+      responses:
+        "200":
+          description: The status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/system/{action}:
+    post:
+      tags: [system]
+      operationId: system
+      summary: Power off, reboot, or restart picontrol
+      description: >
+        Needs `Content-Type: application/json` although it takes no body.
+        `restart` exits picontrol so that systemd starts it again.
+      parameters:
+        - name: action
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [poweroff, reboot, restart]
+      responses:
+        "202":
+          description: The action has started.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, examples: [reboot started] }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: Unknown action.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: A power off or reboot is already under way.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+        "500":
+          description: systemctl failed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/ws:
+    get:
+      tags: [status]
+      operationId: websocket
+      summary: Live status and config (WebSocket)
+      description: |
+        A WebSocket that sends JSON text messages (see the `WSMessage`
+        schema) and reads none:
+
+        - `{"type": "config", "config": {…}}` first, and again after every
+          change, whoever made it;
+        - `{"type": "status", "status": {…}}` once a second.
+
+        Pages from other sites are refused with 403. Swagger UI can't open
+        WebSockets; use a WebSocket client such as `websocat`.
+      responses:
+        "101":
+          description: Switching to the WebSocket protocol.
+        "403":
+          description: The page opening the WebSocket is from another site.
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/openapi.yaml:
+    get:
+      tags: [meta]
+      operationId: getOpenAPI
+      summary: This description
+      responses:
+        "200":
+          description: The OpenAPI document, with `info.version` set to the running version.
+          content:
+            application/yaml:
+              schema: { type: string }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+components:
+  responses:
+    MisdirectedRequest:
+      description: >
+        The `Host` header isn't an IP address, `localhost`, or the Pi's
+        hostname with or without `.local`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: The request comes from a page on another site (`Origin`).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    UnsupportedMediaType:
+      description: >
+        The request's `Content-Type` isn't `application/json` or
+        `application/merge-patch+json`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        errors:
+          description: Only for an invalid config; every invalid value.
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+    FieldError:
+      type: object
+      required: [path, message]
+      properties:
+        path:
+          type: string
+          description: The invalid key, such as `fan.trips_c[2]`.
+          examples: [leds.brightness]
+        message: { type: string, examples: [must be between 0 and 100] }
+
+    Info:
+      type: object
+      required: [version, hat, fan_led, vibration_switch, allowed]
+      properties:
+        version: { type: string, examples: [v0.1.0] }
+        hat:
+          type: string
+          description: The HAT's part number, or "" if unknown.
+          examples: ["0306V10"]
+        fan_led:
+          type: boolean
+          description: Whether the HAT revision has a fan LED; the config can override it.
+        vibration_switch:
+          type: boolean
+          description: Whether the HAT revision has a vibration switch; the config can override it.
+        allowed: { $ref: "#/components/schemas/Allowed" }
+    Allowed:
+      description: The values the config accepts for its enumerated keys.
+      type: object
+      required: [temperature_units, led_styles, oled_rotations, oled_pages, button_gestures, button_actions]
+      properties:
+        temperature_units: { type: array, items: { $ref: "#/components/schemas/TemperatureUnit" } }
+        led_styles: { type: array, items: { $ref: "#/components/schemas/LEDStyle" } }
+        oled_rotations: { type: array, items: { $ref: "#/components/schemas/OLEDRotation" } }
+        oled_pages: { type: array, items: { $ref: "#/components/schemas/OLEDPage" } }
+        button_gestures: { type: array, items: { $ref: "#/components/schemas/ButtonGesture" } }
+        button_actions: { type: array, items: { $ref: "#/components/schemas/ButtonAction" } }
+
+    TemperatureUnit: { type: string, enum: [C, F] }
+    LEDStyle:
+      type: string
+      enum: [solid, breathing, flow, flow_reverse, rainbow, rainbow_reverse, hue_cycle]
+    OLEDRotation: { type: integer, enum: [0, 180] }
+    OLEDPage: { type: string, enum: [mix, performance, ips, disk] }
+    ButtonGesture: { type: string, enum: [click, double_click, long_press, long_press_released] }
+    ButtonAction:
+      type: string
+      enum: [none, oled_next, oled_prev, show_shutdown_screen, shutdown, reboot]
+    Pin: { type: integer, minimum: 0, maximum: 27, description: A GPIO number on the 40-pin header. }
+
+    Config:
+      description: >
+        The whole config. Its rules are those of internal/config/validate.go;
+        the server reports a broken one as a 400 with `errors`.
+      type: object
+      additionalProperties: false
+      required: [temperature_unit, server, hardware, fan, leds, oled, button]
+      properties:
+        temperature_unit:
+          $ref: "#/components/schemas/TemperatureUnit"
+          description: For the OLED and the UI.
+        server:
+          type: object
+          additionalProperties: false
+          required: [listen]
+          properties:
+            listen:
+              type: string
+              description: Address to listen on, host:port. Takes effect at the next start.
+              examples: [":8081"]
+        hardware:
+          type: object
+          additionalProperties: false
+          required: [gpio_chip_label, fan_led, fan_led_pin, vibration_switch, vibration_pin]
+          properties:
+            gpio_chip_label:
+              type: string
+              minLength: 1
+              description: The label of the 40-pin header's GPIO chip.
+              examples: [pinctrl-rp1]
+            fan_led:
+              type: [boolean, "null"]
+              description: Turns the fan LED on or off; null detects it from the HAT revision.
+            fan_led_pin: { $ref: "#/components/schemas/Pin" }
+            vibration_switch:
+              type: [boolean, "null"]
+              description: Turns tap-to-wake on or off; null detects it from the HAT revision.
+            vibration_pin: { $ref: "#/components/schemas/Pin" }
+        fan:
+          type: object
+          additionalProperties: false
+          required: [trips_c, case_fan_mode, case_fan_pin]
+          properties:
+            trips_c:
+              description: >
+                °C at which the CPU fan goes to steps 1 to 4, each higher than
+                the one before.
+              type: array
+              prefixItems: [{ type: number }, { type: number }, { type: number }, { type: number }]
+              minItems: 4
+              items: false
+              examples: [[50, 60, 67.5, 75]]
+            case_fan_mode:
+              type: integer
+              minimum: 0
+              maximum: 4
+              description: The lowest CPU fan step at which the case fans run.
+            case_fan_pin: { $ref: "#/components/schemas/Pin" }
+        leds:
+          type: object
+          additionalProperties: false
+          required: [enable, color, brightness, style, speed, count, positions, spi_device]
+          properties:
+            enable: { type: boolean }
+            color: { type: string, pattern: "^#[0-9a-fA-F]{6}$", examples: ["#0a1aff"] }
+            brightness: { type: integer, minimum: 0, maximum: 100 }
+            style: { $ref: "#/components/schemas/LEDStyle" }
+            speed: { type: integer, minimum: 0, maximum: 100 }
+            count: { type: integer, minimum: 1 }
+            positions:
+              description: The LEDs' physical order; empty means 0 to count-1.
+              type: array
+              items: { type: integer, minimum: 0 }
+            spi_device: { type: string, minLength: 1, examples: [/dev/spidev0.0] }
+        oled:
+          type: object
+          additionalProperties: false
+          required: [enable, rotation, sleep_timeout_s, scroll_interval_s, pages, i2c_bus, address]
+          properties:
+            enable: { type: boolean }
+            rotation: { $ref: "#/components/schemas/OLEDRotation" }
+            sleep_timeout_s:
+              type: integer
+              minimum: 0
+              maximum: 3600
+              description: Seconds until the screen sleeps; 0 never.
+            scroll_interval_s: { type: integer, minimum: 1, description: Seconds per page. }
+            pages:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items: { $ref: "#/components/schemas/OLEDPage" }
+            i2c_bus: { type: integer, minimum: 0 }
+            address: { type: integer, minimum: 3, maximum: 119, description: 7-bit I2C address. }
+        button:
+          type: object
+          additionalProperties: false
+          required: [enable, device_name, actions]
+          properties:
+            enable: { type: boolean }
+            device_name: { type: string, minLength: 1, examples: [pwr_button] }
+            actions:
+              description: The action for each gesture; a gesture left out does nothing.
+              type: object
+              propertyNames: { $ref: "#/components/schemas/ButtonGesture" }
+              additionalProperties: { $ref: "#/components/schemas/ButtonAction" }
+    ConfigPatch:
+      description: >
+        A JSON merge patch (RFC 7396) of `Config`: any subset of its keys.
+        null removes a key, which restores its default.
+      type: object
+      additionalProperties: true
+
+    Status:
+      type: object
+      required: [time, temperature_c, cpu_fan, case_fans, cpu_percent, memory, disks, ips]
+      properties:
+        time: { type: string, format: date-time }
+        temperature_c: { type: [number, "null"], description: CPU temperature in °C. }
+        cpu_fan:
+          description: The Pi 5's PWM fan.
+          type: object
+          required: [present, step, max_step, rpm]
+          properties:
+            present: { type: boolean, description: False without a pwm-fan device. }
+            step: { type: [integer, "null"] }
+            max_step: { type: [integer, "null"] }
+            rpm: { type: [integer, "null"] }
+        case_fans:
+          type: object
+          required: ["on"]
+          properties:
+            "on": { type: [boolean, "null"], description: Null until the GPIO line is open. }
+        cpu_percent: { type: [number, "null"] }
+        memory:
+          oneOf:
+            - $ref: "#/components/schemas/Memory"
+            - type: "null"
+        disks: { type: array, items: { $ref: "#/components/schemas/Disk" } }
+        ips: { type: array, items: { $ref: "#/components/schemas/IP" } }
+    Memory:
+      description: RAM use in bytes.
+      type: object
+      required: [total, used, percent]
+      properties:
+        total: { type: integer, minimum: 0 }
+        used: { type: integer, minimum: 0 }
+        percent: { type: number }
+    Disk:
+      description: One disk's use in bytes.
+      type: object
+      required: [name, kind, root, total, used, percent]
+      properties:
+        name: { type: string, examples: [mmcblk0] }
+        kind: { type: string, enum: [sd, nvme, usb] }
+        root: { type: boolean, description: Whether / is on this disk. }
+        total: { type: integer, minimum: 0 }
+        used: { type: integer, minimum: 0 }
+        percent: { type: number }
+    IP:
+      description: One IPv4 address of a LAN or Wi-Fi interface.
+      type: object
+      required: [interface, addr, wifi]
+      properties:
+        interface: { type: string, examples: [eth0] }
+        addr: { type: string, examples: [192.168.1.2] }
+        wifi: { type: boolean }
+
+    WSMessage:
+      description: A message on /api/ws.
+      oneOf:
+        - $ref: "#/components/schemas/WSConfigMessage"
+        - $ref: "#/components/schemas/WSStatusMessage"
+      discriminator:
+        propertyName: type
+        mapping:
+          config: "#/components/schemas/WSConfigMessage"
+          status: "#/components/schemas/WSStatusMessage"
+    WSConfigMessage:
+      type: object
+      required: [type, config]
+      properties:
+        type: { type: string, const: config }
+        config: { $ref: "#/components/schemas/Config" }
+    WSStatusMessage:
+      type: object
+      required: [type, status]
+      properties:
+        type: { type: string, const: status }
+        status: { $ref: "#/components/schemas/Status" }

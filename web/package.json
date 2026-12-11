@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build && touch dist/.gitkeep",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p tsconfig.node.json"
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p tsconfig.node.json",
+    "gen:types": "openapi-typescript ../internal/web/openapi.yaml -o src/lib/api.gen.ts"
   },
   "devDependencies": {
     "@lucide/svelte": "^1.90.0",
@@ -17,11 +18,21 @@
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "daisyui": "^5.8.3",
+    "openapi-typescript": "^7.13.0",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
+    "swagger-ui-dist": "^5.36.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.4.2",
     "ws": "^8.23.2"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
+  },
+  "scarfSettings": {
+    "enabled": false
   }
 }

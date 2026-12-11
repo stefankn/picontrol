@@ -30,7 +30,7 @@ Decided items are settled with the owner; don't reopen them without a new reason
      - No udev rules are needed (research.md), and there is no import of the SunFounder settings (D8).
      - Also checked on the Mac: shellcheck; `systemd-analyze verify` and `systemd-sysusers` in a Debian 12 container (systemd 252, as on the Pi); the polkit rule's logic.
 - Later: history (D11), the Fan manual override, the license (D10), "new version available" and an Update button in the web UI (D14, "Later").
-- Done outside the numbered steps: releases through GitHub Actions (D13), `picontrol version`, `picontrol update` (D14: `internal/update`, `cmd/picontrol/update.go`; still to see on the Pi). `v0.1.0` was released and verified on the owner's Pi (see research.md).
+- Done outside the numbered steps: the OpenAPI spec, Swagger UI at `/api-docs.html` and the generated TS types (D15; still to see on the Pi), releases through GitHub Actions (D13), `picontrol version`, `picontrol update` (D14: `internal/update`, `cmd/picontrol/update.go`; still to see on the Pi). `v0.1.0` was released and verified on the owner's Pi (see research.md).
 - The owner keeps `pironman5` disabled while developing (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6, which disturbs picontrol's tests.
 
 ## The target device
@@ -45,6 +45,7 @@ Development happens on a Mac; this machine can't reach the Pi. To check somethin
 - The Svelte build (`web/dist`) is embedded with `//go:embed` (D4). `just build-pi` builds the UI first; it needs Node and npm.
 
 - `web/src/lib/ledPreview.ts` ports `control.Frame`: change both together.
+- `internal/web/openapi.yaml` describes the API (D15): change it with the handlers in `internal/web` and the types they send, then run `just gen-types` and commit `web/src/lib/api.gen.ts`. The tests in `internal/web` check routes and answers against it.
 - Before changing the web UI, read https://daisyui.com/llms.txt (daisyUI 5) and follow its rules.
 - Don't copy code from the SunFounder repositories: they are GPL-2.0 and picontrol's license is still open (D10). Use them only to learn how the hardware behaves.
 

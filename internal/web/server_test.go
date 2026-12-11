@@ -83,7 +83,8 @@ func newRig(t *testing.T) *rig {
 	return r
 }
 
-// do sends a request; headers alternate name, value.
+// do sends a request; headers alternate name, value. The answer is checked
+// against openapi.yaml.
 func (r *rig) do(method, path, body string, headers ...string) (int, string) {
 	r.t.Helper()
 	req, err := http.NewRequest(method, r.ts.URL+path, strings.NewReader(body))
@@ -106,6 +107,7 @@ func (r *rig) do(method, path, body string, headers ...string) (int, string) {
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(resp.Body)
+	checkResponse(r.t, req, resp, data)
 	return resp.StatusCode, string(data)
 }
 

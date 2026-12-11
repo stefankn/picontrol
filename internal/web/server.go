@@ -2,6 +2,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -89,18 +91,9 @@ func (s *Server) Handler() http.Handler {
 		s.hub = newHub(s.Status.Collect, s.Store, s.interval())
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, s.Info)
-	})
-	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, s.Store.Get())
-	})
-	mux.HandleFunc("PATCH /api/config", s.patchConfig)
-	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, s.hub.status())
-	})
-	mux.HandleFunc("POST /api/system/{action}", s.system)
-	mux.HandleFunc("GET /api/ws", s.hub.serveWS)
+	for _, rt := range s.apiRoutes() {
+		mux.HandleFunc(rt.pattern, rt.handler)
+	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API route: "+r.Method+" "+r.URL.Path)
 	})
@@ -122,6 +115,51 @@ func (s *Server) Handler() http.Handler {
 		})
 	}
 	return guard(s.Hostname, noStore(mux))
+}
+
+// route is one API route: a ServeMux pattern and its handler.
+type route struct {
+	pattern string
+	handler http.HandlerFunc
+}
+
+// apiRoutes lists the API's routes. openapi.yaml describes each of them;
+// a test checks that the two list the same routes.
+func (s *Server) apiRoutes() []route {
+	return []route{
+		{"GET /api/info", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, s.Info)
+		}},
+		{"GET /api/config", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, s.Store.Get())
+		}},
+		{"PATCH /api/config", s.patchConfig},
+		{"GET /api/status", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, s.hub.status())
+		}},
+		{"POST /api/system/{action}", s.system},
+		{"GET /api/ws", s.hub.serveWS},
+		{"GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/yaml")
+			w.Write(specWithVersion(s.Info.Version))
+		}},
+	}
+}
+
+//go:embed openapi.yaml
+var spec []byte
+
+// specVersion is the version line in openapi.yaml that specWithVersion
+// replaces.
+const specVersion = "\n  version: dev\n"
+
+// specWithVersion returns openapi.yaml with info.version set to version.
+func specWithVersion(version string) []byte {
+	if version == "" {
+		return spec
+	}
+	// A JSON string is a valid YAML scalar.
+	return bytes.Replace(spec, []byte(specVersion), []byte("\n  version: "+strconv.Quote(version)+"\n"), 1)
 }
 
 func (s *Server) interval() time.Duration {

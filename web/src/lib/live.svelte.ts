@@ -1,5 +1,5 @@
 import { getInfo } from './api';
-import type { Config, Info, Status } from './types';
+import type { Config, Info, Status, WSMessage } from './types';
 
 /**
  * The live state from picontrol: the WebSocket sends the config on connect
@@ -42,7 +42,7 @@ class Live {
       }
     };
     ws.onmessage = (ev) => {
-      const m = JSON.parse(ev.data);
+      const m: WSMessage = JSON.parse(ev.data);
       if (m.type === 'status') this.status = m.status;
       else if (m.type === 'config') this.config = m.config;
     };

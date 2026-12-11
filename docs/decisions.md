@@ -22,6 +22,7 @@ The choices made for picontrol, our replacement for SunFounder's Pironman 5 soft
 | D12 | Go libraries | Proposed |
 | D13 | Releases built by GitHub Actions from `v*` tags | Decided |
 | D14 | Updates with `picontrol update` | Proposed |
+| D15 | API described by a hand-written OpenAPI spec | Proposed |
 
 ## D1. Write our own service
 
@@ -231,6 +232,7 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 | System stats | Own small readers of `/proc` and `/sys` (`internal/stats`): CPU from `/proc/stat`, memory from `/proc/meminfo`, disks from `/proc/mounts` and `statfs`, IPs from `net.Interfaces`. gopsutil can still come in if step 3 needs much more. |
 | HTTP | standard library `net/http` |
 | WebSocket | `github.com/coder/websocket` |
+| OpenAPI checks (tests only) | `github.com/pb33f/libopenapi` and `libopenapi-validator` (D15). Imported only by `internal/web`'s tests, so they are not in the binary. |
 | Shutdown/reboot | `systemctl poweroff` / `systemctl reboot` through `os/exec` (D7). Agreed with the owner. |
 
 ## D13. Releases built by GitHub Actions from `v*` tags
@@ -261,6 +263,16 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 
 - Notice: the server looks up the latest release, at most every few hours and cached, with `update.Client.Latest`, and adds it to `web.Info` next to `Version`. The System page shows "vX.Y.Z available" with a link to the release notes. A failed lookup, such as without internet, shows nothing.
 - Button: the service is sandboxed and not root (D7), so it can't install itself. A one-shot `picontrol-update.service` runs `picontrol update` as root, and the polkit rule lets user `picontrol` start just that unit, as it does for power-off and reboot. `POST /api/update` starts it, behind the D6 guard. The update restarts picontrol, so the UI reconnects over the WebSocket and sees the new version. The outcome is in `journalctl -u picontrol-update`.
+
+## D15. API described by a hand-written OpenAPI spec
+
+**Status:** Proposed. Agreed with the owner as a plan.
+
+- `internal/web/openapi.yaml` describes the HTTP API in OpenAPI 3.1. It is written by hand (spec-first, no annotations or generator in Go), and embedded in the binary. `GET /api/openapi.yaml` serves it with `info.version` set to the running version. The WebSocket gets a description in prose and a `WSMessage` schema, since OpenAPI can't describe its messages.
+- Tests keep it in step with the code. The API routes are a table (`Server.apiRoutes`), and `TestSpecRoutes` checks that the spec lists the same ones. `rig.do` in `server_test.go` checks every answer whose route the spec describes against the spec's schemas and status codes, the guard's 421, 403 and 415 included. `TestSpecIsValid` checks the spec itself. The libraries (pb33f's libopenapi and libopenapi-validator, D12) are used only in tests.
+- The UI's types come from the spec: `openapi-typescript` generates `web/src/lib/api.gen.ts`, which is committed, and `types.ts` names its schemas. `just gen-types` regenerates it; `just check`, and so CI, fails when it is out of date. `openapi-typescript` 7 asks for TypeScript 5; an npm `overrides` entry lets it use the UI's TypeScript 6.
+- Swagger UI (`swagger-ui-dist`) is built into the UI as a second page, `/api-docs.html`, linked from the header (book icon) and the System screen. It is embedded rather than loaded from a CDN, so it works without internet; it adds about 1.8 MB to the binary. "Try it out" works because the page has the same origin as the API. The page adds `Content-Type: application/json` to writes without a body, which the D6 guard needs. It follows the system's light or dark setting by putting Swagger UI's own `dark-mode` class on `<html>`; Swagger UI has the dark theme but nothing that applies it. `swagger-ui-dist`'s install-time analytics (`@scarf/scarf`) is turned off in `package.json`.
+- The spec has no `servers`: the API is always at the root of picontrol's address.
 
 ## Open questions
 

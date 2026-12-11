@@ -3,6 +3,7 @@
 // internal/config/validate.go does, and makes up a status once a second.
 // It is not part of the build.
 
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -172,6 +173,12 @@ export function mockBackend(): Plugin {
         if (req.method === 'GET' && path === '/info') return json(res, 200, info);
         if (req.method === 'GET' && path === '/config') return json(res, 200, config);
         if (req.method === 'GET' && path === '/status') return json(res, 200, status());
+        if (req.method === 'GET' && path === '/openapi.yaml') {
+          // Read on every request, so the docs page shows edits to the spec.
+          const spec = readFileSync(new URL('../../internal/web/openapi.yaml', import.meta.url), 'utf8');
+          res.setHeader('Content-Type', 'application/yaml');
+          return res.end(spec.replace('\n  version: dev\n', '\n  version: "mock"\n'));
+        }
         if (req.method === 'PATCH' && path === '/config') {
           let patch: unknown;
           try {

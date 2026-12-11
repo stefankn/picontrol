@@ -96,6 +96,10 @@
             github.com/stefankn/picontrol
           </a>
         </dd>
+        <dt class="opacity-70">API</dt>
+        <dd>
+          <a class="link link-primary" href="api-docs.html" target="_blank" rel="noopener">Documentation</a>
+        </dd>
       </dl>
     </div>
   </div>

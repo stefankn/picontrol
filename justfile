@@ -68,10 +68,17 @@ ui-dev:
     npm install
     npm run dev
 
-# Type-check the UI.
+# Type-check the UI, after checking that src/lib/api.gen.ts matches the API spec (D15).
 [working-directory: 'web']
 check:
+    npm run gen:types
+    git diff --exit-code -- src/lib/api.gen.ts || (echo "src/lib/api.gen.ts is out of date: commit the regenerated file" >&2; exit 1)
     npm run check
+
+# Generate the UI's API types (web/src/lib/api.gen.ts) from internal/web/openapi.yaml.
+[working-directory: 'web']
+gen-types:
+    npm run gen:types
 
 # Go tests with the race detector.
 test:

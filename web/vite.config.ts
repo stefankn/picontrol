@@ -13,5 +13,11 @@ export default defineConfig(({ command }) => ({
     // npm run build puts dist/.gitkeep back: it is committed, so the Go
     // embed works without a UI build.
     emptyOutDir: true,
+    // The UI, and the API docs (Swagger UI, D15) as a page of their own.
+    rollupOptions: {
+      input: { index: 'index.html', 'api-docs': 'api-docs.html' },
+    },
+    // Swagger UI is one 1.6 MB bundle, loaded only by the docs page.
+    chunkSizeWarningLimit: 2000,
   },
 }));

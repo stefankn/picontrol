@@ -129,7 +129,8 @@ Button:       pwr_button at /dev/input/event0, readable
 
 ```sh
 just vet test    # go vet, and tests with the race detector
-just check       # type-check the web UI
+just check       # type-check the web UI, and check web/src/lib/api.gen.ts is current
+just gen-types   # regenerate the UI's API types from internal/web/openapi.yaml
 just ui-dev      # the web UI with a mock backend, no Pi needed
 just build       # for the development machine
 just build-pi    # GOOS=linux GOARCH=arm64 CGO_ENABLED=0
@@ -158,7 +159,7 @@ internal/hw/        hardware drivers
 internal/control/   case fans, LED effects, OLED paging, button gestures and actions
 internal/oled/      the OLED pages: layout, icons, font
 internal/stats/     CPU, memory, IP and disk readings
-internal/web/       HTTP API, WebSocket, serving the UI
+internal/web/       HTTP API (described in openapi.yaml), WebSocket, serving the UI
 web/                Svelte 5 UI (Tailwind CSS, daisyUI), embedded from web/dist
 web/mock/           mock backend for just ui-dev
 deploy/             systemd unit, sysusers file, polkit rule, install.sh, uninstall.sh
@@ -183,6 +184,9 @@ picontrol serves its API on `server.listen` (default `:8081`). There is no login
 | `POST /api/system/reboot`, `/poweroff` | reboot or shut down, showing "POWER OFF" on the OLED |
 | `POST /api/system/restart` | restart picontrol (it exits with status 3; systemd starts it again) |
 | `GET /api/ws` | WebSocket: the config, then the status every second and the config after each change |
+| `GET /api/openapi.yaml` | this API in OpenAPI 3.1 |
+
+The API is described in OpenAPI 3.1 in `internal/web/openapi.yaml`, which picontrol serves at `/api/openapi.yaml`. `/api-docs.html` shows it in Swagger UI, where requests can be tried; the book icon in the header and the System screen link to it.
 
 Requests that change something must be `Content-Type: application/json`, and requests must address the Pi by IP address, hostname or `<hostname>.local`:
 

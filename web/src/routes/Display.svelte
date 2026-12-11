@@ -3,6 +3,7 @@
   import { ConfigForm } from '../lib/form.svelte';
   import { live } from '../lib/live.svelte';
   import SaveBar from '../lib/SaveBar.svelte';
+  import type { OLEDPage } from '../lib/types';
 
   const form = new ConfigForm();
   const oled = $derived(form.draft.oled);
@@ -20,7 +21,7 @@
     ...live.info!.allowed.oled_pages.filter((p) => !oled.pages.includes(p)).map((p) => ({ id: p, shown: false })),
   ]);
 
-  function toggle(id: string, shown: boolean) {
+  function toggle(id: OLEDPage, shown: boolean) {
     const pages = form.draft.oled.pages;
     form.draft.oled.pages = shown ? [...pages, id] : pages.filter((p) => p !== id);
   }

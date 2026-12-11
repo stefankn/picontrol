@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, type Component } from 'svelte';
-  import { Activity, Fan, Lightbulb, Monitor, Settings, LoaderCircle } from '@lucide/svelte';
+  import { Activity, Fan, Lightbulb, Monitor, Settings, LoaderCircle, BookOpen } from '@lucide/svelte';
   import { live } from './lib/live.svelte';
   import Logo from './lib/Logo.svelte';
   import PowerMenu from './lib/PowerMenu.svelte';
@@ -73,6 +73,16 @@
         </span>
         <span class="max-sm:sr-only">{connection}</span>
       </span>
+      <a
+        href="api-docs.html"
+        target="_blank"
+        rel="noopener"
+        class="btn btn-ghost btn-circle btn-sm"
+        aria-label="API documentation"
+        title="API documentation"
+      >
+        <BookOpen class="size-5" />
+      </a>
       <PowerMenu />
     </div>
   </header>
