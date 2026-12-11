@@ -10,7 +10,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stefankn/picontrol/internal/config"
 	"github.com/stefankn/picontrol/internal/hw/cpufan"
+	"github.com/stefankn/picontrol/internal/hw/gpio"
 	"github.com/stefankn/picontrol/internal/hw/hat"
 )
 
@@ -38,6 +40,7 @@ func probe(args []string) error {
 	fan, err := cpufan.Open(*root)
 	if err != nil {
 		fmt.Fprintf(out, "Thermal zone: not found (%v)\n", err)
+		printCaseFan(out)
 		return nil
 	}
 	zone := fan.Zone()
@@ -61,6 +64,7 @@ func probe(args []string) error {
 	} else {
 		fmt.Fprintln(out, "CPU fan:      not found")
 	}
+	printCaseFan(out)
 
 	printStatus(out, fan)
 	if *watch <= 0 {
@@ -94,6 +98,26 @@ func printStatus(out io.Writer, fan *cpufan.Fan) {
 	rpm, rpmErr := fan.RPM()
 	fmt.Fprintf(out, "%s  temp %s  step %s  rpm %s\n",
 		time.Now().Format("15:04:05"), temp, valueOr(step, stepErr), valueOr(rpm, rpmErr))
+}
+
+// printCaseFan describes the case fan line, with the default chip label and
+// pin, without requesting it.
+func printCaseFan(out io.Writer) {
+	d := config.Default()
+	li, err := gpio.Info(d.Hardware.GPIOChipLabel, d.Fan.CaseFanPin)
+	if err != nil {
+		fmt.Fprintf(out, "Case fan:     error: %v\n", err)
+		return
+	}
+	dir := "input"
+	if li.Output {
+		dir = "output"
+	}
+	user := "free"
+	if li.Used {
+		user = fmt.Sprintf("used by %q", li.Consumer)
+	}
+	fmt.Fprintf(out, "Case fan:     %s line %d, %s, %s\n", li.Chip, li.Offset, dir, user)
 }
 
 func expected(b bool) string {

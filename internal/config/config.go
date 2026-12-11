@@ -83,10 +83,12 @@ type Button struct {
 var (
 	TemperatureUnits = []string{"C", "F"}
 	LEDStyles        = []string{"solid", "breathing", "flow", "flow_reverse", "rainbow", "rainbow_reverse", "hue_cycle"}
-	OLEDRotations    = []int{0, 90, 180, 270}
-	OLEDPages        = []string{"mix", "performance", "ips", "disk"}
-	ButtonGestures   = []string{"click", "double_click", "long_press", "long_press_released"}
-	ButtonActions    = []string{"none", "oled_next", "oled_prev", "show_shutdown_screen", "shutdown", "reboot"}
+	// OLEDRotations has no 90 or 270: the 128×64 screen would need portrait
+	// layouts, and SunFounder's driver only turns it by 180° too.
+	OLEDRotations  = []int{0, 180}
+	OLEDPages      = []string{"mix", "performance", "ips", "disk"}
+	ButtonGestures = []string{"click", "double_click", "long_press", "long_press_released"}
+	ButtonActions  = []string{"none", "oled_next", "oled_prev", "show_shutdown_screen", "shutdown", "reboot"}
 )
 
 // Clone returns a deep copy of c that shares no memory with it.

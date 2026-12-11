@@ -92,12 +92,12 @@ func TestLoadBrokenJSON(t *testing.T) {
 
 func TestUnknownKeysSurviveUpdate(t *testing.T) {
 	path := tempPath(t)
-	writeFile(t, path, `{"future": {"a": 12345678901234567890}, "oled": {"legacy": "x", "rotation": 180}}`)
+	writeFile(t, path, `{"future": {"a": 12345678901234567890}, "oled": {"legacy": "x", "rotation": 0}}`)
 	s, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Update(func(c *Config) error { c.OLED.Rotation = 90; return nil }); err != nil {
+	if _, err := s.Update(func(c *Config) error { c.OLED.Rotation = 180; return nil }); err != nil {
 		t.Fatal(err)
 	}
 
@@ -110,7 +110,7 @@ func TestUnknownKeysSurviveUpdate(t *testing.T) {
 	}
 	m := readJSON(t, path)
 	oled := m["oled"].(map[string]any)
-	if oled["legacy"] != "x" || oled["rotation"] != 90.0 {
+	if oled["legacy"] != "x" || oled["rotation"] != 180.0 {
 		t.Errorf("oled = %v", oled)
 	}
 	if _, ok := m["leds"]; !ok {

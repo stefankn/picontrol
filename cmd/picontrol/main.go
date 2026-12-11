@@ -18,9 +18,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 
 	"github.com/stefankn/picontrol/internal/config"
+	"github.com/stefankn/picontrol/internal/control"
 	"github.com/stefankn/picontrol/internal/hw/cpufan"
 	"github.com/stefankn/picontrol/internal/hw/hat"
 )
@@ -80,20 +82,28 @@ func run(configPath, stateDir string) error {
 		"case_fan_mode", cfg.Fan.CaseFanMode,
 		"trips_c", cfg.Fan.TripsC,
 	)
-	if fan := logHardware(cfg); fan != nil {
+	h, fan := logHardware(cfg)
+	step := func() (int, error) { return 0, errors.New("no thermal zone") }
+	if fan != nil {
 		startFanCurve(ctx, store, fan, stateDir)
+		step = fan.Step
 	}
+
+	// Drivers that must clean up before picontrol exits run in wg.
+	var wg sync.WaitGroup
+	wg.Go(func() { control.NewCaseFans(step, h.HasFanLED()).Run(ctx, store) })
 
 	// The other drivers and the web server are started here in later steps.
 
 	<-ctx.Done()
 	slog.Info("shutting down")
+	wg.Wait()
 	return nil
 }
 
-// logHardware logs what was found, once, at startup. It returns the CPU
-// fan, or nil if there is no thermal zone.
-func logHardware(cfg config.Config) *cpufan.Fan {
+// logHardware logs what was found, once, at startup. It returns the HAT
+// and the CPU fan, which is nil if there is no thermal zone.
+func logHardware(cfg config.Config) (hat.Info, *cpufan.Fan) {
 	h, err := hat.Detect("/")
 	if err != nil {
 		slog.Warn("reading the HAT failed; assuming 0306V10", "err", err)
@@ -104,14 +114,14 @@ func logHardware(cfg config.Config) *cpufan.Fan {
 	}
 	slog.Info("HAT",
 		"part_number", part,
-		"fan_led", override(cfg.Hardware.FanLED, h.HasFanLED()),
-		"vibration_switch", override(cfg.Hardware.VibrationSwitch, h.HasVibrationSwitch()),
+		"fan_led", control.Override(cfg.Hardware.FanLED, h.HasFanLED()),
+		"vibration_switch", control.Override(cfg.Hardware.VibrationSwitch, h.HasVibrationSwitch()),
 	)
 
 	fan, err := cpufan.Open("/")
 	if err != nil {
-		slog.Warn("no thermal zone; CPU fan control unavailable", "err", err)
-		return nil
+		slog.Warn("no thermal zone; CPU fan control unavailable, case fans always on", "err", err)
+		return h, nil
 	}
 	if fan.FellBack {
 		slog.Warn("no thermal zone of type cpu-thermal; using " + fan.Zone())
@@ -124,15 +134,15 @@ func logHardware(cfg config.Config) *cpufan.Fan {
 		slog.Info("trip point", "zone", fan.Zone(), "index", t.Index, "type", t.Type, "temp_c", t.TempC, "hyst_c", t.HystC)
 	}
 	if !fan.HasFan() {
-		slog.Warn("no pwm-fan cooling device; the trips are still set, but there is no fan to read")
-		return fan
+		slog.Warn("no pwm-fan cooling device; the trips are still set, but there is no fan to read, so the case fans stay on")
+		return h, fan
 	}
 	maxStep, err := fan.MaxStep()
 	if err != nil {
 		slog.Warn("reading max_state failed", "err", err)
 	}
 	slog.Info("CPU fan", "cooling_device", fan.CoolingDevice(), "max_state", maxStep)
-	return fan
+	return h, fan
 }
 
 // startFanCurve writes the config's fan curve to the kernel's trip points
@@ -169,12 +179,4 @@ func startFanCurve(ctx context.Context, store *config.Store, fan *cpufan.Fan, st
 			}
 		}
 	}()
-}
-
-// override returns the config's value when it is set, else the detected one.
-func override(cfg *bool, detected bool) bool {
-	if cfg != nil {
-		return *cfg
-	}
-	return detected
 }

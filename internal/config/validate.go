@@ -72,7 +72,7 @@ func (c Config) Validate() error {
 	v.check(l.SPIDevice != "", "leds.spi_device", "must not be empty")
 
 	o := c.OLED
-	v.check(slices.Contains(OLEDRotations, o.Rotation), "oled.rotation", "must be 0, 90, 180 or 270")
+	v.check(slices.Contains(OLEDRotations, o.Rotation), "oled.rotation", "must be 0 or 180")
 	v.rangeInt("oled.sleep_timeout_s", o.SleepTimeoutS, 0, 3600)
 	v.check(o.ScrollIntervalS >= 1, "oled.scroll_interval_s", "must be at least 1")
 	v.check(len(o.Pages) > 0, "oled.pages", "must list at least one page")

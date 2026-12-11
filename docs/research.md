@@ -68,7 +68,7 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
 - **Bus:** I2C bus 1 (`/dev/i2c-1`), address `0x3C` (`0x3D` is defined as an alternative).
 - **Driver:** `pm_auto/libs/ssd1306.py`, a copy of Adafruit's MIT-licensed driver, over `smbus2`. Frames are drawn with Pillow and pushed as a 1-bit buffer.
 - **Pages** (`pm_auto/addons/oled/pages/`): `mix` (CPU %, temperature, RAM, IP), `performance`, `ips`, `disk`, plus a `power_off` screen. The default order is `mix, performance, ips, disk`.
-- **Config keys:** `oled_enable`, `oled_rotation` (0/90/180/270), `oled_sleep_timeout` (seconds, 0–3600, default 10), `scroll_interval` (default 3 s), `oled_pages` (ordered list), `temperature_unit` (`C`/`F`).
+- **Config keys:** `oled_enable`, `oled_rotation` (0/90/180/270; pm_auto's driver only does 0 and 180), `oled_sleep_timeout` (seconds, 0–3600, default 10), `scroll_interval` (default 3 s), `oled_pages` (ordered list), `temperature_unit` (`C`/`F`).
 - **Behaviour:** redraws every 1 s; asks for IP addresses every 5 s; turns the display off after the sleep timeout and wakes on a button event.
 
 ### RGB LEDs
@@ -83,6 +83,13 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
   - `hue_cycle`: all LEDs share one hue, rotating through 360°.
 - **Config keys:** `rgb_enable`, `rgb_color` (hex, default `#0a1aff`), `rgb_brightness` (0–100), `rgb_style` (default `breathing`), `rgb_speed` (0–100), `rgb_led_count`, `rgb_position` (physical order).
 - **Detail:** when RGB is disabled at startup, SPI is never opened, so the bus stays free for other devices.
+- **SPI encoding** (`neopixel_spi.py`, Adafruit, MIT; read 2026-12-11):
+  - The SPI clock is 6.4 MHz (`frequency=6400000`), so one SPI bit lasts 156.25 ns.
+  - Each WS2812 data bit becomes one SPI byte, MSB first: `0b11000000` for 0 (about 312 ns high) and `0b11110000` for 1 (about 625 ns high). One colour byte is 8 SPI bytes, so one LED is 24 SPI bytes.
+  - Bytes go in GRB order.
+  - The data is sent with a reset of 80 µs of zero bytes both before and after it: `round(freq * 80e-6 / 8)` = 64 bytes at 6.4 MHz. The leading reset is there because MOSI may rest high.
+  - The bit patterns are fixed. The reset length uses the requested clock, because Blinka's `frequency` returns the requested value, not the one the kernel actually set.
+  - Not yet known: the clock the Pi 5's RP1 SPI really runs at for a 6.4 MHz request, since it divides its own clock. A somewhat lower clock still fits the WS2812 timing.
 
 ### Case fans (GPIO)
 
@@ -234,5 +241,6 @@ What they mean:
   - `restore-trips` put back 50 / 60 / 67.5 / 75 °C from the state file.
   - SunFounder's service did not overwrite the trips while this ran.
   - The temperature was about 40 °C, so the fan stayed at step 0. The curve has not yet been seen to change the fan's step.
-- The SPI clock and bit encoding that `neopixel_spi` uses, to copy in Go.
+- ~~The SPI clock and bit encoding that `neopixel_spi` uses, to copy in Go.~~ Done: see "RGB LEDs". Still open: the clock the RP1 SPI really runs at.
+- The case fan GPIO: whether high means on, and what pin 6 does after picontrol releases the line.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.

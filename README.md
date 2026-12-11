@@ -58,7 +58,8 @@ ssh <pi> /tmp/picontrol probe -watch 1s
 
 - the HAT revision;
 - the thermal zone and its trip points;
-- the CPU fan's step and RPM.
+- the CPU fan's step and RPM;
+- the case fan's GPIO line, and who holds it.
 
 It only reads, needs no root, and can run alongside the SunFounder service.
 
@@ -74,6 +75,7 @@ Trips:
   3  active      67.5 °C  hyst 5.0 °C
   4  active      75.0 °C  hyst 5.0 °C
 CPU fan:      cooling_device0, max_state 4
+Case fan:     gpiochip15 line 6, output, used by "picontrol-case-fans"
 20:25:02  temp 43.5 °C  step 0  rpm 0
 20:25:03  temp 43.5 °C  step 0  rpm 0
 ```
@@ -94,7 +96,7 @@ The project uses pure Go libraries only, so the binary cross-compiles without a 
 cmd/picontrol/      main, and the probe and restore-trips commands
 internal/config/    load, validate and save the config; notify subscribers
 internal/hw/        hardware drivers
-internal/control/   fan curve, LED effects, OLED pages, button actions (planned)
+internal/control/   case fans; LED effects, OLED pages, button actions (planned)
 internal/web/       HTTP API, WebSocket, embedded UI (planned)
 web/                Svelte source (planned)
 docs/               research and design decisions

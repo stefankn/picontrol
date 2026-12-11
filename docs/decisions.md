@@ -95,7 +95,14 @@ The fan has 5 speed steps (`max_state` 4), which match the 5 levels of the defau
 - Trip points reset to the kernel defaults on reboot, so picontrol writes them again at startup. Until then, the defaults apply, which are SunFounder's curve.
 - On uninstall, the original trip values are restored. At startup, before the first write, picontrol saves the active trips to `/var/lib/picontrol/original-trips.json`, together with the boot ID (`/proc/sys/kernel/random/boot_id`). A restart in the same boot finds its own boot ID there and leaves the file alone, so the file always holds the kernel's values, not picontrol's. `picontrol restore-trips` writes them back; the uninstall script runs it. picontrol does not restore them when it stops (see fail-safe above).
 - If the zone doesn't have exactly 4 active trips, or a write fails, picontrol logs a warning and leaves the kernel's curve as it is.
-- The case fans follow the kernel's fan step: they run when `cur_state` is at or above the configured case fan mode, as SunFounder does.
+- The case fans follow the kernel's fan step: they run when `cur_state` is at or above the configured case fan mode, as SunFounder does. Mode 0 means always on. picontrol reads the step once a second and writes GPIO 6 only when the state changes (`internal/control/casefans.go`).
+- The case fans fail on, unlike SunFounder, which switches them off (agreed with the owner):
+  - the line is requested driven high, so they start on;
+  - they stay on while the step can't be read, or when there is no `pwm-fan` or thermal zone;
+  - they are switched on before picontrol releases the line at exit.
+  Whether the pin keeps that value after release is still to be checked on the Pi. If it doesn't, the unit gets `ExecStopPost=/usr/bin/pinctrl set 6 op dh` (step 5), which also covers a crash.
+- If the line can't be requested (for example while SunFounder's service holds it), picontrol logs it and tries again every 10 s.
+- The fan LED (`hardware.fan_led`, GPIO 5) follows the case fans. It is used only when the HAT has one (later revisions) or the config says so, so the owner's `0306V10` never has pin 5 touched.
 
 **Rejected, option B: overwrite `cur_state` once a second.** This was the fallback in case the trip points were read-only, as pm_auto does on Ubuntu. It races with the kernel, which overwrites the value whenever the temperature crosses one of its own trips. It isn't needed, since the trips are writable.
 
@@ -138,6 +145,7 @@ This matters more than usual because of D6: anyone on the network can reach the 
 - Unknown keys are kept; invalid values are rejected with an error the UI can show.
 - JSON rather than TOML, because the file is mostly written by the service and comments would be lost on each save anyway.
 - Nested sections, one per driver (`server`, `hardware`, `fan`, `leds`, `oled`, `button`), plus a top-level `temperature_unit`. Agreed with the owner. Pins and bus addresses live in the section of the driver that uses them. The schema and defaults are in `internal/config`.
+- `oled.rotation` is 0 or 180 only. SunFounder's keys allow 90 and 270, but its driver only turns the image by 180°, and portrait would need its own page layouts on the 128×64 screen. Agreed with the owner.
 - Keys missing from the file take their default values. An invalid file stops the service at startup with the bad fields named.
 - On first install, the installer imports the existing SunFounder settings from `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json` (or `/opt/pironman5/config.json` on newer versions), so the LEDs, OLED and case fan mode behave as before. The importer maps SunFounder's flat `system.*` keys onto the sections (`rgb_color` → `leds.color`, `gpio_fan_mode` → `fan.case_fan_mode`, ...). Keys picontrol doesn't use are skipped.
 

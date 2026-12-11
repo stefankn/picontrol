@@ -23,6 +23,7 @@ func TestValidateRejects(t *testing.T) {
 		{"trip too low", func(c *Config) { c.Fan.TripsC[0] = 20 }, []string{"fan.trips_c[0]"}},
 		{"case fan mode", func(c *Config) { c.Fan.CaseFanMode = 5 }, []string{"fan.case_fan_mode"}},
 		{"rotation", func(c *Config) { c.OLED.Rotation = 45 }, []string{"oled.rotation"}},
+		{"portrait rotation", func(c *Config) { c.OLED.Rotation = 90 }, []string{"oled.rotation"}},
 		{"colour", func(c *Config) { c.LEDs.Color = "blue" }, []string{"leds.color"}},
 		{"style", func(c *Config) { c.LEDs.Style = "strobe" }, []string{"leds.style"}},
 		{"brightness", func(c *Config) { c.LEDs.Brightness = 101 }, []string{"leds.brightness"}},
