@@ -32,7 +32,7 @@ SunFounder's stack is four Python packages, a venv, a Flask server, a pre-built 
 
 ## D2. Target the standard Pironman 5
 
-**Status:** Decided, and confirmed on the device. The case is a Pironman 5, first revision: the HAT reports part number `0306V10`. The fan LED and the vibration switch are not present (see research, "The owner's Pi").
+**Status:** Decided, and confirmed on the device. The case is a Pironman 5, first revision: the HAT reports part number `0306V10`. The fan LED and the vibration switch are not present (see research, "The tested Pi").
 
 Hardware in scope:
 
@@ -138,7 +138,7 @@ Also:
 
 **Power button** (also not a separate decision):
 
-- picontrol reads the raw evdev node of the device named `button.device_name` (`pwr_button`, `/dev/input/event0` on the owner's Pi) and holds its exclusive grab (`EVIOCGRAB`), so systemd-logind, whose default is `HandlePowerKey=poweroff`, never sees the presses (research.md, "The owner's Pi").
+- picontrol reads the raw evdev node of the device named `button.device_name` (`pwr_button`, `/dev/input/event0` on the owner's Pi) and holds its exclusive grab (`EVIOCGRAB`), so systemd-logind, whose default is `HandlePowerKey=poweroff`, never sees the presses (research.md, "The tested Pi").
 - If the grab fails because another process holds it, picontrol doesn't use the button: logind would act on the same presses, so a click to change the page could power the Pi off. It logs an error and tries again every 10 s. SunFounder's library uses the button anyway. Agreed with the owner.
 - Gestures use SunFounder's timings: a second press within 250 ms of a click's release makes a double click; holding for 2 s is a long press, reported once while held. A click is reported 250 ms after its release.
 - The release after a long press is `long_press_released` whatever the press's length. SunFounder shows "POWER OFF" at 2 s but doesn't shut down when the press lasted over 5 s; picontrol does what the screen says.
@@ -198,7 +198,7 @@ This matters more than usual because of D6: anyone on the network can reach the 
 The two services can't share GPIO 6, SPI0, the OLED or the power button grab. Seen on the owner's Pi: SunFounder 1.2.7 keeps writing to `/dev/spidev0.0` even with its LEDs disabled, so picontrol's LEDs flicker while it runs (research.md, "RGB LEDs"). The unit has `Conflicts=pironman5.service`, so starting one stops the other. `install.sh`, run as root from the release tarball, will:
 
 1. Stop and disable `pironman5.service`. It leaves `influxdb.service` alone (agreed with the owner): another program might use it. Disabling InfluxDB, and uninstalling the SunFounder software, are left to the owner.
-2. Make sure I2C and SPI are enabled in `/boot/firmware/config.txt` (`dtparam=i2c_arm=on`, `dtparam=spi=on`). Today they are on only because the HAT EEPROM makes the firmware load `sunfounder-pironman5.dtbo` (research.md, "The owner's Pi"). With these lines they stay on if that file is removed. Lines already present are left as they are. The change needs no reboot while the overlay is still there.
+2. Make sure I2C and SPI are enabled in `/boot/firmware/config.txt` (`dtparam=i2c_arm=on`, `dtparam=spi=on`). Today they are on only because the HAT EEPROM makes the firmware load `sunfounder-pironman5.dtbo` (research.md, "The tested Pi"). With these lines they stay on if that file is removed. Lines already present are left as they are. The change needs no reboot while the overlay is still there.
 3. Install the binary (`/usr/local/bin/picontrol`), the user, the unit and the polkit rule, then enable and start picontrol. No udev rules are needed: the devices already belong to the `gpio`, `spi`, `i2c` and `input` groups (research.md). No default config is written (D8).
 
 Running `install.sh` again updates picontrol and keeps its config. `uninstall.sh` stops picontrol, runs `restore-trips`, and removes the binary, the unit, the rule and the sysusers file. It keeps the config, the state, the user and the `config.txt` lines, and prints how to remove them.
@@ -239,7 +239,7 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 
 ## D13. Releases built by GitHub Actions from `v*` tags
 
-**Status:** Decided. Agreed with the owner; `v0.1.0` was released this way and verified on the Pi (research.md, "The owner's Pi").
+**Status:** Decided. Agreed with the owner; `v0.1.0` was released this way and verified on the Pi (research.md, "The tested Pi").
 
 - A release is a semver tag `vX.Y.Z` on `main`, or `vX.Y.Z-rc.N` and the like for a pre-release. `just release X.Y.Z` checks that the tree is clean, that `main` matches `origin/main` and that the tag is new. It then runs `just vet test check`, creates the annotated tag and pushes it.
 - The tag starts `.github/workflows/release.yml`. It runs `just ui vet test check`, then `just dist`, and publishes a GitHub release with generated notes. A tag with a `-` becomes a pre-release. It uses the built-in `GITHUB_TOKEN` and needs no secrets. `workflow_dispatch` with a tag builds an existing tag again and replaces its assets.
@@ -249,7 +249,7 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 
 ## D14. Updates with `picontrol update`
 
-**Status:** Proposed. Agreed with the owner as a plan. The update from `v0.3.0` to `v0.4.0` worked on the Pi (research.md, "The owner's Pi"); the rollback is not yet seen. Modelled on `finch-update` in the owner's Finch project.
+**Status:** Proposed. Agreed with the owner as a plan. The update from `v0.3.0` to `v0.4.0` worked on the Pi (research.md, "The tested Pi"); the rollback is not yet seen. Modelled on `finch-update` in the owner's Finch project.
 
 `sudo picontrol update` updates picontrol to the latest release in one step, instead of downloading the tarball and running `install.sh` by hand.
 
@@ -275,7 +275,7 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 
 ## D15. API described by a hand-written OpenAPI spec
 
-**Status:** Proposed. Agreed with the owner as a plan. Released in `v0.4.0` and verified on the Pi (research.md, "The owner's Pi").
+**Status:** Proposed. Agreed with the owner as a plan. Released in `v0.4.0` and verified on the Pi (research.md, "The tested Pi").
 
 - `internal/web/openapi.yaml` describes the HTTP API in OpenAPI 3.1. It is written by hand (spec-first, no annotations or generator in Go), and embedded in the binary. `GET /api/openapi.yaml` serves it with `info.version` set to the running version. The WebSocket gets a description in prose and a `WSMessage` schema, since OpenAPI can't describe its messages.
 - Tests keep it in step with the code. The API routes are a table (`Server.apiRoutes`), and `TestSpecRoutes` checks that the spec lists the same ones. `rig.do` in `server_test.go` checks every answer whose route the spec describes against the spec's schemas and status codes, the guard's 421, 403 and 415 included. `TestSpecIsValid` checks the spec itself. The libraries (pb33f's libopenapi and libopenapi-validator, D12) are used only in tests.

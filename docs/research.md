@@ -1,17 +1,15 @@
 # Research: how the Pironman 5 software and hardware work
 
-This document records how SunFounder's software drives the Pironman 5 case. It is the basis for picontrol, our replacement service. The decisions that follow from it are in [decisions.md](decisions.md).
+This document describes how SunFounder's software drives the Pironman 5 case, and what is known about the hardware on the tested Pi. It is the basis for picontrol. The decisions that follow from it are in [decisions.md](decisions.md).
 
 ## Sources
 
-The research was done on 2026-12-10 against these repositories (branch, commit):
-
 | Repository | Branch | Commit | Role |
 |---|---|---|---|
-| [sunfounder/pironman5](https://github.com/sunfounder/pironman5) | `v1` | `20c0d1e` (2026-12-01) | Product wrapper, installer, systemd service |
-| [sunfounder/pm_auto](https://github.com/sunfounder/pm_auto) | `v2` | `9b0df0c` (2026-12-01) | Hardware drivers: fan, LEDs, OLED, power button |
-| [sunfounder/pm_dashboard](https://github.com/sunfounder/pm_dashboard) | `v2` | `8e98232` (2026-09-24) | Flask web UI and REST API, InfluxDB history |
-| [sunfounder/sf_rpi_status](https://github.com/sunfounder/sf_rpi_status) | `main` | `06e40b4` (2026-11-30) | System stats: CPU, memory, disk, network |
+| [sunfounder/pironman5](https://github.com/sunfounder/pironman5) | `v1` | `20c0d1e` | Product wrapper, installer, systemd service |
+| [sunfounder/pm_auto](https://github.com/sunfounder/pm_auto) | `v2` | `9b0df0c` | Hardware drivers: fan, LEDs, OLED, power button |
+| [sunfounder/pm_dashboard](https://github.com/sunfounder/pm_dashboard) | `v2` | `8e98232` | Flask web UI and REST API, InfluxDB history |
+| [sunfounder/sf_rpi_status](https://github.com/sunfounder/sf_rpi_status) | `main` | `06e40b4` | System stats: CPU, memory, disk, network |
 
 All four are licensed GPL-2.0.
 
@@ -27,7 +25,7 @@ All four are licensed GPL-2.0.
 
 The installer (`install.sh`) creates a Python venv in `/opt/pironman5/venv`, installs the three libraries from git, installs a device-tree overlay, and adds udev rules (`bin/99-com.rules`) that give the `gpio`, `spi`, `i2c` and `input` groups access to those devices.
 
-We found no login on the dashboard's REST API, including `set-config`.
+The dashboard's REST API has no login, `set-config` included.
 
 ### Standard Pironman 5 (`base`) module set
 
@@ -37,13 +35,13 @@ core, network_info, history, oled, ws2812, pwm_fan, gpio_fan, pi5_power_button
 
 The Max adds `gpio_fan_led` (fan LED on GPIO 5). The Mini has no OLED or power-button module. The Pro Max has 18 LEDs with a custom position map.
 
-**Checking the model on the Pi:** with current versions, `cat /opt/pironman5/.variant`. The current installer always writes this file (`install.sh:653`). A missing file means an older install (see below), and then the file says nothing about the model.
+**Checking the model on a Pi:** with current versions, `cat /opt/pironman5/.variant`. The current installer always writes this file (`install.sh:653`). A missing file means an older install (see below), and then the file says nothing about the model.
 
 ### Older versions (1.2.x)
 
-The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`). It differs from the current code:
+pironman5 **1.2.7** (commit `3b64a13`) differs from the current code:
 
-- **No Max support.** The Max was added on 2025-05-30 (`c131a3f`). 1.2.7 knows only the Pironman 5 and the Mini.
+- **No Max support.** The Max came in a later version (`c131a3f`). 1.2.7 knows only the Pironman 5 and the Mini.
 - **Model detection from the HAT EEPROM**, not from a file. It reads `/proc/device-tree/hat*/product_id` and `product_ver` (hex) and builds a part number such as `0306V10`. The environment variable `PIRONMAN5_PART_NUMBER` overrides it. If neither is found, it assumes `0306V10`.
 
   | Part number | Model |
@@ -58,7 +56,9 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
   - `oled_sleep` with `oled_sleep_timeout: 10`
 - **Default RGB brightness** is 50, not 100.
 - **Defaults for `0306V10`** (`pironman5/variants/pironman5v10.py`): `rgb_enable` true, `rgb_color` `#0a1aff`, `rgb_brightness` 50, `rgb_style` `breathing`, `rgb_speed` 50, `rgb_led_count` 4, `oled_enable` true, `oled_rotation` 0, `temperature_unit` `C`, `gpio_fan_pin` 6, `gpio_fan_mode` 0 (Always On).
-- **Config file** is stored inside the installed package: `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json`, not `/opt/pironman5/config.json`.
+- **Config file** is stored inside the installed package: `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json`, not `/opt/pironman5/config.json`. The settings sit under a `system` key, beside `data_interval`.
+- **Extra OLED options:** `oled_disk` (such as `total`) and `oled_network_interface` (such as `eth0`) choose which disk and which network interface the OLED shows. The current code has no such options.
+- **SPI stays open when the LEDs are off** (see "RGB LEDs").
 
 ## Hardware, part by part
 
@@ -70,20 +70,20 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
 - **Pages** (`pm_auto/addons/oled/pages/`): `mix` (CPU %, temperature, RAM, IP), `performance`, `ips`, `disk`, plus a `power_off` screen. The default order is `mix, performance, ips, disk`.
 - **Config keys:** `oled_enable`, `oled_rotation` (0/90/180/270; pm_auto's driver only does 0 and 180), `oled_sleep_timeout` (seconds, 0–3600, default 10), `scroll_interval` (default 3 s), `oled_pages` (ordered list), `temperature_unit` (`C`/`F`).
 - **Behaviour:** redraws every 1 s; asks for IP addresses every 5 s; turns the display off after the sleep timeout and wakes on a button event.
-- **Details from pm_auto v2** (`addons/oled`, read 2026-12-11):
+- **Details from pm_auto v2** (`addons/oled`):
   - Pages never advance by themselves. Only the button events "next" and "prev" change them, wrapping around at either end. `scroll_interval` is used *inside* pages: `mix` shows one IP at a time, while `ips` and `disk` show three rows at a time; each moves on every `scroll_interval`.
   - `oled_sleep_timeout` 0 means never sleep. The timer restarts on wake, on any page change, when the page list changes and when the OLED is enabled.
   - A click while asleep wakes the display on the current page without advancing; a click while awake advances. "prev" while asleep is ignored. Sleeping clears the screen and sends display off (0xAE).
   - At shutdown, a "POWER OFF" screen is shown for 2 s and then the screen is cleared. At stop, the screen is cleared and switched off.
   - Layouts on 128×64: `mix` has the IP with a LAN/Wi-Fi icon at the top ("DISCONNECTED" with an error icon when there is none), CPU % and temperature in the middle, RAM % at the bottom. `performance` has CPU and temperature at the top, RAM % with used/total and the fan's RPM below. `ips` has three rows of icon and address. `disk` has three rows of icon, used/total and a 100×5 bar.
   - The panel is initialised with: `AE`, `D5 80`, `A8 3F`, `D3 00`, `40`, `8D 14` (charge pump), `20 00` (horizontal addressing), `A1`, `C8`, `DA 12`, `81 CF`, `D9 F1`, `DB 40`, `A4`, `A6`, then `AF`. A frame sets the window with `21 00 7F` and `22 00 07` and then writes the 1024 bytes of data (control byte `0x40`). This is the standard sequence from the SSD1306 datasheet.
-- **picontrol on the owner's Pi** (2026-12-11, `pironman5` disabled): all four pages show correctly, as do rotation 180 and °F, with the display at `0x3C` on `/dev/i2c-1`. On the first `mix` layout (SunFounder's, with labels) the rows were too close together; it now uses three evenly spaced rows of 20 px icons (decisions.md, OLED note).
+- **On the tested Pi:** the display is at `0x3C` on `/dev/i2c-1`. picontrol's four pages show correctly, as do rotation 180 and °F. SunFounder's `mix` layout, with labels, leaves the rows too close together, so picontrol uses its own (decisions.md, OLED note).
 
 ### RGB LEDs
 
 - **Chips:** 4× WS2812, GRB colour order (`rgb_led_count: 4`, `rgb_led_count_min: 4`). An RGB OUT header allows chaining more LEDs, in which case the count is raised.
 - **Bus:** SPI0 (`/dev/spidev0.0`), MOSI only. The WS2812 timing is produced by sending the bit pattern over SPI (`adafruit-circuitpython-neopixel-spi`), so no PWM or DMA is needed.
-- **Effects** (`pm_auto/addons/ws2812.py`; timings read from v2 on 2026-12-11), each one an async loop. `speed` maps linearly onto the delay per frame; brightness scales each channel as `int(x · b / 100)`, without gamma:
+- **Effects** (`pm_auto/addons/ws2812.py`, v2), each one an async loop. `speed` maps linearly onto the delay per frame; brightness scales each channel as `int(x · b / 100)`, without gamma:
 
   | Style | Delay per frame, speed 0 → 100 | Frames per cycle | Each frame |
   |---|---|---|---|
@@ -101,23 +101,23 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
   - `rainbow` / `rainbow_reverse`: hue spread over the LEDs, rotating.
   - `hue_cycle`: all LEDs share one hue, rotating through 360°.
 - **Config keys:** `rgb_enable`, `rgb_color` (hex, default `#0a1aff`), `rgb_brightness` (0–100), `rgb_style` (default `breathing`), `rgb_speed` (0–100), `rgb_led_count`, `rgb_position` (physical order).
-- **Detail:** in pm_auto v2, when RGB is disabled at startup, SPI is never opened. **Not so in the installed 1.2.7:** on the owner's Pi, with `rgb_enable: false`, `sudo fuser -v /dev/spidev0.0` showed `pironman5-servi` (root) holding the device open, and it kept writing to it. picontrol's solid red alternated with off in a beat between the two writers. With `pironman5` stopped, the off phases disappeared (2026-12-11). spidev doesn't stop two processes writing to the same device.
-- **SPI encoding** (`neopixel_spi.py`, Adafruit, MIT; read 2026-12-11):
+- **Detail:** in pm_auto v2, when RGB is disabled at startup, SPI is never opened. **Not so in 1.2.7:** with `rgb_enable: false`, its service (`pironman5-servi`, root) still holds `/dev/spidev0.0` open and keeps writing to it. spidev doesn't stop two processes writing to the same device, so another writer's colours alternate with off in a beat between the two. With `pironman5` stopped, the interference is gone.
+- **SPI encoding** (`neopixel_spi.py`, Adafruit, MIT):
   - The SPI clock is 6.4 MHz (`frequency=6400000`), so one SPI bit lasts 156.25 ns.
   - Each WS2812 data bit becomes one SPI byte, MSB first: `0b11000000` for 0 (about 312 ns high) and `0b11110000` for 1 (about 625 ns high). One colour byte is 8 SPI bytes, so one LED is 24 SPI bytes.
   - Bytes go in GRB order.
   - The data is sent with a reset of 80 µs of zero bytes both before and after it: `round(freq * 80e-6 / 8)` = 64 bytes at 6.4 MHz. The leading reset is there because MOSI may rest high.
   - The bit patterns are fixed. The reset length uses the requested clock, because Blinka's `frequency` returns the requested value, not the one the kernel actually set.
-  - Not yet known: the clock the Pi 5's RP1 SPI really runs at for a 6.4 MHz request, since it divides its own clock. A somewhat lower clock still fits the WS2812 timing.
-- **picontrol on the owner's Pi** (2026-12-11, with `pironman5` stopped):
-  - A solid red at brightness 50 stayed steady and the right colour: the GRB order, bit patterns, clock and reset all work.
-  - Rainbow, breathing and flow ran too. The slight flicker seen then came from SunFounder's service writing to the same device (see "Detail" above).
+- **On the tested Pi** (with `pironman5` stopped):
+  - picontrol's encoding works: a solid red at brightness 50 is steady and the right colour, and the animated effects run.
   - `/dev/spidev0.0` is `crw-rw---- root spi`, and spidev's `bufsiz` is 4096.
-  - The reset is 300 µs (WS2812B datasheet: at least 280 µs) instead of neopixel_spi's 80 µs. Not needed to fix anything seen, but in spec.
+  - picontrol sends a 300 µs reset (WS2812B datasheet: at least 280 µs) instead of neopixel_spi's 80 µs. It's within spec, though nothing seen required it.
 
 ### Case fans (GPIO)
 
-- **Pin:** BCM GPIO 6, digital on/off (`gpio_fan_pin: 6`), **high = on** (seen on the owner's Pi). No speed control.
+- **Pin:** BCM GPIO 6, digital on/off (`gpio_fan_pin: 6`), **high = on**. No speed control.
+- **GPIO chip:** on the Pi 5 the header is **`gpiochip15`**, label `pinctrl-rp1`, 54 lines. The other chips (`gpiochip11`–`14`, `gpio-brcmstb@…`) belong to the SoC itself. `/dev/gpiochip0` is a symlink to `gpiochip15`, from Raspberry Pi OS's `99-rp1-gpiochip0.rules`. Since the number is neither 0 nor 4, the chip must be found by its label.
+- **A released line keeps its last value** on the Pi 5, and doesn't go back to an input: after picontrol sets GPIO 6 high and exits, `pinctrl get 6` still shows `op dh`, and the fans keep running.
 - **RGB in the fans:** the case fans have their own LEDs, which cycle through colours by themselves whenever the fans have power. They have no data line, so they can only be switched on and off together with the fans. Don't mistake them for the WS2812 LEDs when testing.
 - **Library:** `RPi.GPIO`, or `rpi-lgpio` on the Pi 5 (the installer swaps it in).
 - **Control:** the fans follow a temperature *level* (0–4, see below). `gpio_fan_mode` sets the lowest level at which they run:
@@ -132,12 +132,13 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
 
 ### CPU fan (Pi 5 PWM fan)
 
-- The official Pi 5 4-pin fan is driven by the **kernel** `pwm-fan` driver, which is linked to the CPU thermal zone.
-- **Cooling device:** `/sys/class/thermal/cooling_device*/` where `type` is `pwm-fan`. `cur_state` is the speed step and `max_state` the highest step.
+- The official Pi 5 4-pin fan is driven by the **kernel** `pwm-fan` driver, which is linked to the CPU thermal zone (`thermal_zone0`, type `cpu-thermal`).
+- **Cooling device:** `/sys/class/thermal/cooling_device*/` where `type` is `pwm-fan`. `cur_state` is the speed step and `max_state` the highest step. On the tested Pi it is `cooling_device0`, with `max_state` 4.
   - The numbering is **not stable**. On Ubuntu 26.04 `cooling_device0` is a PCIe link-speed cooler, and writing fan levels to it changed the NVMe link speed. Always find the device by its `type`.
-- **Tachometer:** `/sys/devices/platform/cooling_fan/hwmon/hwmon*/fan1_input` (RPM).
+- **Tachometer:** `/sys/devices/platform/cooling_fan/hwmon/hwmon*/fan1_input` (RPM). It reads 0 at step 0.
 - **Presence check:** a `pwm-fan` cooling device exists *and* `/sys/devices/platform/cooling_fan` exists.
-- **SunFounder's behaviour:** on Raspberry Pi OS the kernel controls this fan and pm_auto only reads `cur_state` to drive the case fans from it. On Ubuntu, pm_auto writes `cur_state` itself. pm_auto clamps writes to 0–3, although the owner's Pi has `max_state` 4, so SunFounder never uses the top speed step.
+- **Thermal governor:** `policy` is `step_wise`, and `available_policies` lists **only** `step_wise`. The `user_space` governor is not built into the Raspberry Pi OS kernel, so user space can't take the fan over through a governor.
+- **SunFounder's behaviour:** on Raspberry Pi OS the kernel controls this fan and pm_auto only reads `cur_state` to drive the case fans from it. On Ubuntu, pm_auto writes `cur_state` itself. pm_auto clamps writes to 0–3, although `max_state` is 4, so SunFounder never uses the top speed step.
 - **Who wins when user space writes `cur_state`:** the `step_wise` governor recalculates its target for the fan on each poll and writes it only when the target changes, i.e. when the temperature crosses a trip point. A value written from user space therefore stays until the next crossing, then the kernel overwrites it. This is how pm_auto's Ubuntu mode works, and it is a race with the kernel, not a takeover.
 - **Kernel curve:** set by `dtparam=fan_temp0=…`, `fan_temp0_hyst=…`, `fan_temp0_speed=…` (up to `fan_temp3`) in `/boot/firmware/config.txt`.
 
@@ -155,7 +156,7 @@ When the kernel does not own the fan, pm_auto reads `/sys/class/thermal/thermal_
 
 These values are hard-coded in `pm_auto/addons/fan.py`. The web UI cannot change them.
 
-They are the **same as the Pi 5 kernel's own fan curve**. On the owner's Pi, `/sys/class/thermal/thermal_zone0/` holds:
+They are the **same as the Pi 5 kernel's own fan curve**, which `/sys/class/thermal/thermal_zone0/` holds as trip points:
 
 | Trip | Type | Temperature | Hysteresis | Fan step |
 |---|---|---|---|---|
@@ -169,10 +170,11 @@ The fan goes to step N when the temperature passes trip N, and back down when it
 
 What can be changed at runtime:
 
-- `trip_point_N_temp` is **writable by root** (`-rw-r--r--`): the kernel was built with writable trips.
+- `trip_point_N_temp` is **writable by root**: the kernel is built with writable trips. The files are `root:root`, mode `0644`, and sysfs resets that at every boot. picontrol's `grant-trips` makes trips 1–4 `root:picontrol`, mode `0664`; trip 0 (critical) stays `root:root 0644`.
 - `trip_point_N_hyst` is **read-only**, so the hysteresis stays 5 °C unless changed at boot with `dtparam=fan_tempN_hyst=…` in `config.txt`.
 - `trip_point_N_type` and the `cdevN_trip_point` bindings are read-only.
 - Written values are lost on reboot.
+- SunFounder's 1.2.7 service doesn't overwrite trips that another program writes.
 
 ### Power button (Pi 5 built-in)
 
@@ -188,9 +190,19 @@ What can be changed at runtime:
   | Long press | Show shutdown screen on the OLED |
   | Long press released | Shut down |
 
+- **On the tested Pi:**
+  - `/proc/bus/input/devices`: name `pwr_button`, `Phys=gpio-keys/input0`, handlers `kbd event0` (`/dev/input/event0`). `EV=3` means key and sync events only, with **no autorepeat**, so a long press has to be timed from the press event. The `KEY` bitmap `10000000000000 0` is two 64-bit words, high word first: 1 << 52 in the second word is bit 116, **`KEY_POWER`**, the only key.
+  - logind has no overrides (every `Handle*` line in `logind.conf` is commented out), so its defaults apply: **`HandlePowerKey=poweroff`**, `HandlePowerKeyLongPress=ignore`, `PowerKeyIgnoreInhibited=no`. Without a grab, one short press shuts the Pi down.
+  - `systemd-logind` and `thd` (triggerhappy, user `nobody`) hold every event node open, but neither grabs it. With picontrol's `EVIOCGRAB` held, they get no events: no press powers the Pi off.
+  - Closing the device ends a blocked `Read`.
+
 ### Device-tree overlay
 
-`overlays/sunfounder-pironman5.dtbo`, installed into the firmware overlays. On the owner's Pi it is **not** in `config.txt`: the HAT EEPROM names it, and the firmware loads it at boot (see "The owner's Pi"). Its readable strings show four fragments: two that set some node's `status` to `okay` (most likely I2C and SPI), and a `gpio-ir-receiver` on GPIO 13 (`rc-rc6-mce` keymap) with its pin setup. The IR receiver is out of scope for picontrol.
+`overlays/sunfounder-pironman5.dtbo`, installed into the firmware overlays. Its readable strings show four fragments: two that set some node's `status` to `okay` (most likely I2C and SPI), and a `gpio-ir-receiver` on GPIO 13 (`rc-rc6-mce` keymap) with its pin setup. The IR receiver is out of scope for picontrol.
+
+**The HAT EEPROM loads the overlay**, not `config.txt`. The firmware log (`sudo vclog --msg`) shows `Loaded overlay 'bcm2712d0'`, then `Loaded overlay 'sunfounder-pironman5.dtbo'`, and only then the `config.txt` lines. The HAT overlay comes before `config.txt` is applied, and its name is logged with the `.dtbo` extension, unlike overlays from `config.txt`.
+
+So I2C and SPI are on because the overlay's `status = "okay"` fragments switch them on, even though `config.txt` enables neither. If the `.dtbo` file is removed, for example by uninstalling the SunFounder software, the firmware finds nothing to load for the HAT, and I2C and SPI are presumably gone after the next reboot. That is why picontrol's installer adds `dtparam=i2c_arm=on` and `dtparam=spi=on` to `config.txt` (D9). They are harmless alongside the overlay.
 
 ### System stats
 
@@ -209,113 +221,43 @@ What can be changed at runtime:
 
 Everything except the thermal sysfs files and shutdown works for a normal user in those groups. SunFounder avoids the problem by running as root.
 
-## Things to check on the device
+Raspberry Pi OS already gives the devices to these groups, so **no udev rules of picontrol's own are needed**: `/dev/gpiochip11`–`15` are `root:gpio`, `/dev/spidev0.0` and `0.1` are `root:spi`, `/dev/i2c-1` is `root:i2c`, and `/dev/input/event*` are `root:input`, all mode `0660`. The groups exist: `gpio` (993), `spi` (995), `i2c` (994), `input` (102).
 
-- ~~The output of `cat /opt/pironman5/.variant`, to confirm the model.~~ Done: the file is missing because the Pi runs 1.2.7, and 1.2.7 has no Max support. The model is the standard Pironman 5.
-- ~~The HAT revision.~~ Done: `product_id` is `0x0132` (306) and `product_ver` is `0x000a` (10), so the part number is **`0306V10`**, the first revision. It has no fan LED and no vibration switch.
+polkit is version 122, so rules are JavaScript `.rules` files. `/etc/polkit-1/rules.d` exists and is empty, and `/usr/share/polkit-1/rules.d` holds the distribution's rules. On Debian both are readable by root and `polkitd` only, so a normal user's `ls` shows nothing.
 
-## The owner's Pi
+With picontrol installed, the service user `picontrol` in the four groups, inside the unit's sandbox, opens every device, and the trip points are writable without root (see "Temperature levels"). `systemd-analyze security picontrol` rates the unit's exposure **3.7 OK**.
+
+## The tested Pi
 
 | Item | Value |
 |---|---|
-| Model | Pironman 5, first revision (`0306V10`) |
-| SunFounder software | pironman5 1.2.7 in `/opt/pironman5/venv`, Python 3.11 |
-| Config file | `/opt/pironman5/venv/lib/python3.11/site-packages/pironman5/config.json` |
+| Board | Raspberry Pi 5, official 4-pin fan |
+| Case | Pironman 5, first revision: HAT `product_id` `0x0132` (306), `product_ver` `0x000a` (10), part number **`0306V10`**, so no fan LED and no vibration switch |
+| OS | Raspberry Pi OS on Debian 12, systemd 252 |
+| SunFounder software | pironman5 1.2.7 in `/opt/pironman5/venv`, Python 3.11; no `/opt/pironman5/.variant` |
+| `config.txt` | Raspberry Pi OS's defaults only, no I2C, SPI or SunFounder lines (see "Device-tree overlay") |
+| Port 8080 | taken by another program, so picontrol listens on `:8081` |
 
-Its current settings:
+`/proc/device-tree/hat/` shows `vendor` SunFounder and `product` Pironman 5.
 
-```json
-{
-    "system": {
-        "data_interval": 1,
-        "rgb_color": "#0a1aff",
-        "rgb_brightness": 26,
-        "rgb_style": "rainbow",
-        "rgb_speed": 36,
-        "rgb_enable": false,
-        "rgb_led_count": 4,
-        "temperature_unit": "C",
-        "oled_enable": false,
-        "oled_rotation": 0,
-        "oled_disk": "total",
-        "oled_network_interface": "eth0",
-        "gpio_fan_pin": 6,
-        "gpio_fan_mode": 3
-    }
-}
-```
+What works with picontrol on it (with `pironman5` stopped and disabled):
 
-What they mean:
+- the OLED pages, the LEDs, the case fans following the fan step, and the power button's gestures;
+- writing the fan curve to the trip points, and `restore-trips` putting back the kernel's;
+- the HTTP API and WebSocket: a `PATCH` applies at once, `null` restores a default, out-of-range values get 400, a foreign `Host` 421 and a foreign `Origin` 403, and `POST /api/system/restart` makes picontrol exit with status 3;
+- the web UI, served from the binary;
+- a release tarball from GitHub Actions: `sha256sum -c` passes and `picontrol version` prints the tag;
+- `install.sh`: the unit is enabled and active, `grant-trips` exits 0, the process runs as `picontrol`, and `config.txt` ends with `[all]`, a `# picontrol` comment, `dtparam=i2c_arm=on` and `dtparam=spi=on`;
+- a long press and release shutting the Pi down cleanly with `systemctl poweroff`, as root;
+- `picontrol update`: `-check` works without root, and the update downloads the release, checks it, runs its `install.sh` over the existing install, and keeps the config;
+- the OpenAPI spec at `/api/openapi.yaml` and Swagger UI at `/api-docs.html`.
 
-- **LEDs and OLED are both switched off** (`rgb_enable: false`, `oled_enable: false`). When last on, the LEDs were set to a rainbow at 26 % brightness and speed 36.
-- **Case fans are in mode 3, Balanced:** they run only at level 3 (HIGH) or above, which the default curve reaches when the CPU passes 67.5 °C.
-- `oled_disk: total` and `oled_network_interface: eth0` are OLED options from the older pm_auto. They choose which disk and which network interface the OLED shows. The current code has no such options.
-- ~~`max_state` of the `pwm-fan` cooling device.~~ Done: `cooling_device0` is `pwm-fan`, `max_state` 4, `cur_state` 0 at the time.
-- ~~Thermal policies.~~ Done: `policy` is `step_wise` and `available_policies` lists **only** `step_wise`. The `user_space` governor is not built into this kernel, so D5's first plan cannot work.
-- ~~Which gpiochip is the RP1 header.~~ Done: **`gpiochip15`**, label `pinctrl-rp1`, 54 lines. The other chips (`gpiochip11`–`14`, `gpio-brcmstb@…`) belong to the SoC itself. The number is neither 0 nor 4, which confirms that the chip must be found by its label.
-- ~~Whether the thermal zone's trip points can be written at runtime.~~ Done: trip temperatures are writable by root, hysteresis is not (see "Temperature levels").
-- ~~Whether picontrol's read-only probe finds the hardware.~~ Done on 2026-12-10, with `picontrol probe` and SunFounder's service still running:
-  - HAT read as `0306V10`.
-  - `thermal_zone0` has type `cpu-thermal`.
-  - The trips match the table under "Temperature levels".
-  - `pwm-fan` is `cooling_device0` with `max_state` 4.
-  - `fan1_input` exists and reads 0 RPM at step 0, at about 42 °C.
-  - Not yet seen: the RPM at higher steps.
-- ~~Whether picontrol can write and restore the fan curve.~~ Done on 2026-12-11, run as root with SunFounder's service still running:
-  - The service wrote the curve `[45, 55, 65, 75]`, and `probe` read back 45 / 55 / 65 / 75 °C. The critical trip stayed at 110 °C.
-  - `restore-trips` put back 50 / 60 / 67.5 / 75 °C from the state file.
-  - SunFounder's service did not overwrite the trips while this ran.
-  - The temperature was about 40 °C, so the fan stayed at step 0. The curve has not yet been seen to change the fan's step.
-- ~~The SPI clock and bit encoding that `neopixel_spi` uses, to copy in Go.~~ Done: see "RGB LEDs". Still open: the clock the RP1 SPI really runs at.
-- ~~What GPIO 6 does when picontrol drives it and releases it.~~ Done on 2026-12-11, with SunFounder's service stopped:
-  - In mode 0, picontrol requested line 6 driven high: `pinctrl get 6` showed `op dh pn | hi`. While running, `probe` showed the line as an output used by `picontrol-case-fans`.
-  - After SIGINT, picontrol set the line high and released it. A second later the pin was still `op dh`: **on the Pi 5, a released line keeps its last value**, and doesn't go back to an input.
-  - In mode 4 at about 39 °C (step 0), picontrol switched the fans off within a second (`case fans off step=0 mode=4`).
-- ~~That high means the fans run.~~ Done: after picontrol exits with GPIO 6 high, the case fans run and their RGB LEDs light up.
-- ~~How the power button appears to user space.~~ Done on 2026-12-11, read-only, with SunFounder's service stopped:
-  - `/proc/bus/input/devices`: name `pwr_button`, `Phys=gpio-keys/input0`, handlers `kbd event0`. `EV=3` means key and sync events only, with **no autorepeat**, so a long press has to be timed from the press event. The `KEY` bitmap `10000000000000 0` is two 64-bit words, high word first: 1 << 52 in the second word is bit 116, **`KEY_POWER`**, the only key.
-  - `/dev/input/event*` are `root:input`, mode `0660`. The owner's user is in `input`, so a service in that group can read the button without root.
-  - logind has no overrides (every `Handle*` line in `logind.conf` is commented out), so its defaults apply: **`HandlePowerKey=poweroff`**, `HandlePowerKeyLongPress=ignore`, `PowerKeyIgnoreInhibited=no`. Without a grab, one short press shuts the Pi down.
-  - `fuser`: `systemd-logind` and `thd` (triggerhappy, user `nobody`) hold every event node open, but neither grabs it. picontrol's `EVIOCGRAB` should succeed and hide the presses from both.
-  - polkit is version 122, so rules are JavaScript `.rules` files. `ls` of `/etc/polkit-1/rules.d/` and `/usr/share/polkit-1/rules.d/` printed nothing, with errors hidden. That leaves open whether the directories are empty, missing or unreadable for a normal user; on Debian `/etc/polkit-1/rules.d` is normally readable by root and `polkitd` only.
-- ~~Whether picontrol's power button driver works.~~ Done on 2026-12-11, run as root with SunFounder's service stopped:
-  - `probe` showed `pwr_button at /dev/input/event0, readable`, and the service logged `power button opened`.
-  - Clicks paged the OLED, a double click went back, a 2 s hold showed "POWER OFF", and the release did nothing while `long_press_released` was `none`. **No press powered the Pi off**, so the grab keeps the presses from systemd-logind.
-  - `fuser` listed picontrol beside systemd-logind and thd: they keep the node open but get no events while the grab is held.
-  - Ctrl-C ended picontrol within a second, so closing the device does end the blocked `Read`.
-  - With the default mapping, a long press and release shut the Pi down cleanly (`systemctl poweroff`, as root).
-- ~~Whether the HTTP API and WebSocket work on the Pi.~~ Done on 2026-12-11, run as root with SunFounder's service stopped:
-  - **Port 8080 is already taken on the owner's Pi** by another program, so the test ran with `server.listen` set to `:8081`.
-  - From the Mac, the placeholder page at `http://pi.local:8081/` showed the status every second and the config updating live.
-  - A `PATCH` changed the LEDs at once, and `null` put the defaults back. Out-of-range values gave 400, a foreign `Host` gave 421, and a foreign `Origin` gave 403.
-  - `POST /api/system/restart` made picontrol exit with status 3.
-- ~~Whether the Svelte UI works.~~ Done on 2026-12-11. The owner reported that it works both with `make ui-dev` on the Mac and on the Pi, from the binary `make build-pi` built (UI embedded, on `:8081`). The Makefile has since become a justfile, with the same recipe names.
-- ~~Whether a release built by GitHub Actions (D13) runs on the Pi.~~ Done on 2026-12-11. `just release 0.1.0` tagged `v0.1.0`, and the `release` workflow published `picontrol_0.1.0_linux_arm64.tar.gz` with `SHA256SUMS`. On the Pi, the owner downloaded both, `sha256sum -c` printed `OK`, and the unpacked `picontrol version` printed `v0.1.0`.
-- ~~The permissions and system facts step 5 (install, D7 and D9) depends on.~~ Done on 2026-12-11, read-only:
-  - `/dev/gpiochip11`–`15` are `root:gpio`, `/dev/spidev0.0` and `0.1` are `root:spi`, `/dev/i2c-1` is `root:i2c`, and `/dev/input/event0` is `root:input`. All are mode `0660`. `/dev/gpiochip0` is a symlink to `gpiochip15`, from Raspberry Pi OS's `99-rp1-gpiochip0.rules`. **No udev rules of our own are needed**: membership in the four groups is enough.
-  - The groups exist: `gpio` (993), `spi` (995), `i2c` (994), `input` (102).
-  - `trip_point_*_temp` are `root:root`, mode `0644`. sysfs resets this at every boot.
-  - `/etc/polkit-1/rules.d` exists and is empty. `/usr/share/polkit-1/rules.d` holds the distribution's rules.
-  - systemd is version 252 (Debian 12).
-  - `pironman5` is disabled. `influxdb` is still enabled, and nothing had a connection open to port 8086.
-  - **Port 8080 is taken by Pi-hole** (`pihole-FTL`, on IPv4 and IPv6).
-  - **`config.txt` enables neither I2C nor SPI and loads no SunFounder overlay.** Its only active lines are Raspberry Pi OS's defaults (`dtparam=audio=on`, `vc4-kms-v3d`, `arm_64bit`, `arm_boost`, and the `[cm4]` and `[cm5]` sections). Yet `/dev/i2c-1` and `/dev/spidev0.0` exist, and `/boot/firmware/overlays/` holds `sunfounder-pironman5.dtbo` (and `sunfounder-pipower3.dtbo`). There is no other `.txt` config besides `cmdline.txt` and `issue.txt`.
-  - **The HAT EEPROM loads the overlay** (confirmed with `sudo vclog --msg`). The firmware log shows `Loaded overlay 'bcm2712d0'`, then `Loaded overlay 'sunfounder-pironman5.dtbo'`, and only then the `config.txt` lines (`dtparam: audio=on`, `vc4-kms-v3d-pi5`). The HAT overlay comes before `config.txt` is applied, and its name is logged with the `.dtbo` extension, unlike overlays from `config.txt`. `/proc/device-tree/hat/` shows `vendor` SunFounder, `product` Pironman 5, `product_id` 0x0132, `product_ver` 0x000a, `uuid` 9daeea78-0000-0132-000a-582369ac3e02.
-  - So I2C and SPI are on because the overlay's `status = "okay"` fragments switch them on (see "Device-tree overlay"). If the `.dtbo` file is removed, for example by uninstalling the SunFounder software, the firmware finds nothing to load for the HAT, and I2C and SPI are presumably gone after the next reboot. That is why the installer adds `dtparam=i2c_arm=on` and `dtparam=spi=on` to `config.txt` (D9). They are harmless alongside the overlay. The overlay also adds a `gpio-ir-receiver` on GPIO 13; picontrol doesn't need it.
-- ~~Whether the installer (step 5) works.~~ Done on 2026-12-11, with `sudo ./install.sh` from a release candidate:
-  - `picontrol.service` is enabled and active. `ExecStartPre` (`grant-trips`) exited 0. The process runs as user `picontrol`, with `-config /etc/picontrol/config.json -state-dir /var/lib/picontrol`.
-  - The log at start: the fan curve was set (`[50 60 67.5 75]`, the defaults), and the power button, the case fan line, the LEDs (`/dev/spidev0.0`), the OLED (bus 1, `0x3c`) and the web server on `[::]:8081` all opened. **So the four groups and the sandbox give access to every device, and the trip points are writable without root.**
-  - `trip_point_1`–`4_temp` are `root:picontrol`, mode `0664`. `trip_point_0_temp` (critical) stays `root:root 0644`.
-  - `id picontrol`: uid and gid 986, groups `input` (102), `spi`, `i2c`, `gpio`.
-  - The end of `config.txt` now reads `[all]`, `# picontrol: …`, `dtparam=i2c_arm=on`, `dtparam=spi=on`.
-  - `systemd-analyze security picontrol`: exposure **3.7 OK**.
-  - The owner reports that everything works.
-  - Not yet seen: power-off and reboot as `picontrol` through the polkit rule (from the UI and the button, with an SSH session open), picontrol coming up after a reboot with `pironman5` still off, and `uninstall.sh`. Running `install.sh` a second time was seen through `picontrol update` (below).
-- ~~Whether `picontrol update` (D14) works.~~ Done on 2026-12-11, from `v0.3.0` to `v0.4.0`:
-  - `picontrol update -check`, without root, reported `v0.3.0` installed and `v0.4.0` available, with the release URL.
-  - `sudo picontrol update` downloaded `picontrol_0.4.0_linux_arm64.tar.gz`, checked it against `SHA256SUMS`, and ran the release's `install.sh` over the existing install. Every installer step ran again without errors (user, polkit rule and unit, stopping `pironman5`, starting picontrol). `picontrol version` then printed `v0.4.0`.
-  - In the log, systemd stopped the old process cleanly (`shutting down`, then `Deactivated successfully`). `grant-trips` ran again, and the new process opened every device and listened on `[::]:8081`.
-  - **The config survived the update**: the new process loaded `/etc/picontrol/config.json` with the owner's changes, such as `case_fan_mode=1` and the `hue_cycle` LED style.
-  - Not yet seen: the rollback after a failed `install.sh`, and `-version` to go back to an older release.
-- ~~Whether the OpenAPI spec and Swagger UI (D15) work on the Pi.~~ Done on 2026-12-11 with `v0.4.0`: `GET /api/openapi.yaml` served the spec with `version: "v0.4.0"`, and the owner reports that `/api-docs.html` works in the browser.
-- That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.
+## Not yet verified
+
+- The fan's RPM at higher steps, and a written curve changing the fan's step.
+- The clock the Pi 5's RP1 SPI really runs at for a 6.4 MHz request, since it divides its own clock. A somewhat lower clock still fits the WS2812 timing.
+- Power-off and reboot as `picontrol` through the polkit rule, from the UI and the button.
+- picontrol coming up after a reboot, with `pironman5` still disabled.
+- `uninstall.sh`.
+- The rollback of `picontrol update` after a failed `install.sh`, and `-version` to go back to an older release.
+- That I2C and SPI stay on after the SunFounder overlay is removed.

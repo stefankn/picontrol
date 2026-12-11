@@ -35,7 +35,7 @@ Decided items are settled with the owner; don't reopen them without a new reason
 
 ## The target device
 
-Confirmed on the device: Pironman 5, first revision (HAT part number `0306V10`), Raspberry Pi 5, SunFounder pironman5 1.2.7 still installed. Details are in `docs/research.md` under "The owner's Pi".
+Confirmed on the device: Pironman 5, first revision (HAT part number `0306V10`), Raspberry Pi 5, SunFounder pironman5 1.2.7 still installed. Details are in `docs/research.md` under "The tested Pi".
 
 Development happens on a Mac; this machine can't reach the Pi. To check something on the device, give the owner a read-only command to run and paste back. Ask before suggesting anything that changes the Pi.
 
