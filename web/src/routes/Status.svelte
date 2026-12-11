@@ -12,44 +12,40 @@
 {#if !s}
   <div class="flex justify-center py-24"><span class="loading loading-spinner loading-lg"></span></div>
 {:else}
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="card bg-base-100 shadow-sm">
-      <div class="card-body p-4">
-        <div class="flex items-center gap-2 text-sm opacity-70"><Thermometer class="size-4" />CPU temperature</div>
-        <div class="text-3xl font-semibold tabular-nums">{temperature(s.temperature_c, unit)}</div>
+  <div class="stats stats-vertical lg:stats-horizontal lg:auto-cols-fr w-full bg-base-100 shadow-sm">
+    <div class="stat">
+      <div class="stat-figure"><Thermometer class="size-8" /></div>
+      <div class="stat-title">CPU temperature</div>
+      <div class="stat-value tabular-nums">{temperature(s.temperature_c, unit)}</div>
+    </div>
+
+    <div class="stat">
+      <div class="stat-figure">
+        <Fan class="size-8 {fan?.step ? 'animate-spin' : ''}" style="animation-duration: {fan?.step ? 1.6 / fan.step : 0}s" />
+      </div>
+      <div class="stat-title">CPU fan</div>
+      {#if fan?.present}
+        <div class="stat-value tabular-nums">{fan.rpm ?? '–'} <span class="text-base font-normal">rpm</span></div>
+        <div class="stat-desc">step {fan.step ?? '–'} of {fan.max_step ?? '–'}</div>
+      {:else}
+        <div class="stat-value">–</div>
+        <div class="stat-desc">no fan found</div>
+      {/if}
+    </div>
+
+    <div class="stat">
+      <div class="stat-figure"><Wind class="size-8" /></div>
+      <div class="stat-title">Case fans</div>
+      <div class="stat-value flex items-center gap-3">
+        {#if s.case_fans.on == null}–{:else if s.case_fans.on}<span class="status status-success status-lg"></span>on{:else}<span class="status status-lg"></span>off{/if}
       </div>
     </div>
 
-    <div class="card bg-base-100 shadow-sm">
-      <div class="card-body p-4">
-        <div class="flex items-center gap-2 text-sm opacity-70">
-          <Fan class="size-4 {fan?.step ? 'animate-spin' : ''}" style="animation-duration: {fan?.step ? 1.6 / fan.step : 0}s" />
-          CPU fan
-        </div>
-        {#if fan?.present}
-          <div class="text-3xl font-semibold tabular-nums">{fan.rpm ?? '–'} <span class="text-base font-normal opacity-70">rpm</span></div>
-          <div class="text-sm opacity-70">step {fan.step ?? '–'} of {fan.max_step ?? '–'}</div>
-        {:else}
-          <div class="text-lg opacity-70">no fan found</div>
-        {/if}
-      </div>
-    </div>
-
-    <div class="card bg-base-100 shadow-sm">
-      <div class="card-body p-4">
-        <div class="flex items-center gap-2 text-sm opacity-70"><Wind class="size-4" />Case fans</div>
-        <div class="text-3xl font-semibold">
-          {#if s.case_fans.on == null}–{:else if s.case_fans.on}<span class="text-success">on</span>{:else}off{/if}
-        </div>
-      </div>
-    </div>
-
-    <div class="card bg-base-100 shadow-sm">
-      <div class="card-body p-4">
-        <div class="flex items-center gap-2 text-sm opacity-70"><Cpu class="size-4" />CPU</div>
-        <div class="text-3xl font-semibold tabular-nums">{percent(s.cpu_percent)}</div>
-        <progress class="progress progress-primary" value={s.cpu_percent ?? 0} max="100"></progress>
-      </div>
+    <div class="stat">
+      <div class="stat-figure"><Cpu class="size-8" /></div>
+      <div class="stat-title">CPU</div>
+      <div class="stat-value tabular-nums">{percent(s.cpu_percent)}</div>
+      <div class="stat-desc"><progress class="progress progress-primary" value={s.cpu_percent ?? 0} max="100"></progress></div>
     </div>
   </div>
 
