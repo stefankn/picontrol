@@ -93,7 +93,7 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
   - `rainbow` / `rainbow_reverse`: hue spread over the LEDs, rotating.
   - `hue_cycle`: all LEDs share one hue, rotating through 360°.
 - **Config keys:** `rgb_enable`, `rgb_color` (hex, default `#0a1aff`), `rgb_brightness` (0–100), `rgb_style` (default `breathing`), `rgb_speed` (0–100), `rgb_led_count`, `rgb_position` (physical order).
-- **Detail:** when RGB is disabled at startup, SPI is never opened, so the bus stays free for other devices.
+- **Detail:** in pm_auto v2, when RGB is disabled at startup, SPI is never opened. **Not so in the installed 1.2.7:** on the owner's Pi, with `rgb_enable: false`, `sudo fuser -v /dev/spidev0.0` showed `pironman5-servi` (root) holding the device open, and it kept writing to it. picontrol's solid red alternated with off in a beat between the two writers. With `pironman5` stopped, the off phases disappeared (2026-12-11). spidev doesn't stop two processes writing to the same device.
 - **SPI encoding** (`neopixel_spi.py`, Adafruit, MIT; read 2026-12-11):
   - The SPI clock is 6.4 MHz (`frequency=6400000`), so one SPI bit lasts 156.25 ns.
   - Each WS2812 data bit becomes one SPI byte, MSB first: `0b11000000` for 0 (about 312 ns high) and `0b11110000` for 1 (about 625 ns high). One colour byte is 8 SPI bytes, so one LED is 24 SPI bytes.

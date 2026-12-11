@@ -159,7 +159,7 @@ This matters more than usual because of D6: anyone on the network can reach the 
 
 **Status:** Proposed
 
-The two services can't share GPIO 6, SPI0, the OLED or the power button grab. The installer will:
+The two services can't share GPIO 6, SPI0, the OLED or the power button grab. Seen on the owner's Pi: SunFounder 1.2.7 keeps writing to `/dev/spidev0.0` even with its LEDs disabled, so picontrol's LEDs flicker while it runs (research.md, "RGB LEDs"). The installer will:
 
 1. Stop and disable `pironman5.service` (and `influxdb.service` if nothing else uses it). Uninstalling the SunFounder software is left to the owner.
 2. Make sure I2C and SPI are enabled in `/boot/firmware/config.txt` (`dtparam=i2c_arm=on`, `dtparam=spi=on`), so the SunFounder overlay can be removed.
