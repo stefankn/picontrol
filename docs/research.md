@@ -242,5 +242,9 @@ What they mean:
   - SunFounder's service did not overwrite the trips while this ran.
   - The temperature was about 40 °C, so the fan stayed at step 0. The curve has not yet been seen to change the fan's step.
 - ~~The SPI clock and bit encoding that `neopixel_spi` uses, to copy in Go.~~ Done: see "RGB LEDs". Still open: the clock the RP1 SPI really runs at.
-- The case fan GPIO: whether high means on, and what pin 6 does after picontrol releases the line.
+- ~~What GPIO 6 does when picontrol drives it and releases it.~~ Done on 2026-12-11, with SunFounder's service stopped:
+  - In mode 0, picontrol requested line 6 driven high: `pinctrl get 6` showed `op dh pn | hi`. While running, `probe` showed the line as an output used by `picontrol-case-fans`.
+  - After SIGINT, picontrol set the line high and released it. A second later the pin was still `op dh`: **on the Pi 5, a released line keeps its last value**, and doesn't go back to an input.
+  - In mode 4 at about 39 °C (step 0), picontrol switched the fans off within a second (`case fans off step=0 mode=4`).
+- Still to confirm by ear: that high means the fans run. The owner's pin readings while SunFounder held the fans off (`pinctrl get 5,6`) were not taken.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.

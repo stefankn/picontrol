@@ -17,7 +17,7 @@ Decided items are settled with the owner; don't reopen them without a new reason
   2. Hardware drivers.
      - 2a. ~~Read-only status~~ Done: `internal/hw/hat` (HAT revision), `internal/hw/cpufan` (thermal zone, trips, pwm-fan step, RPM), and `picontrol probe [-watch 1s]`, which prints them. Verified on the owner's Pi (see research.md); the RPM at higher fan steps is still to be seen.
      - 2b. ~~Writing the CPU fan trip points (D5)~~ Done: `cpufan.SetCurve`, `SaveOriginal`/`RestoreOriginal`, applied from the config at startup and on change, and `picontrol restore-trips`. Verified on the owner's Pi (see research.md).
-     - 2c. ~~Case fans (GPIO)~~ Done: `internal/hw/gpio` (line by chip label, go-gpiocdev), `internal/control/casefans.go` (follows the fan step, fails on), case fan line in `probe`. Not yet tried on the Pi; the active level and what the pin does after release are still to be checked.
+     - 2c. ~~Case fans (GPIO)~~ Done: `internal/hw/gpio` (line by chip label, go-gpiocdev), `internal/control/casefans.go` (follows the fan step, fails on), case fan line in `probe`. Verified on the owner's Pi (see research.md), except that high means on, which is still to be confirmed by ear.
      - 2d. Still to do: power button, OLED, WS2812 LEDs over SPI. Each gets its own plan.
   3. HTTP API and WebSocket (D6).
   4. Svelte UI (D4).

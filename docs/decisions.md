@@ -100,7 +100,7 @@ The fan has 5 speed steps (`max_state` 4), which match the 5 levels of the defau
   - the line is requested driven high, so they start on;
   - they stay on while the step can't be read, or when there is no `pwm-fan` or thermal zone;
   - they are switched on before picontrol releases the line at exit.
-  Whether the pin keeps that value after release is still to be checked on the Pi. If it doesn't, the unit gets `ExecStopPost=/usr/bin/pinctrl set 6 op dh` (step 5), which also covers a crash.
+  On the Pi 5, a released line keeps its last value (research.md), so a clean exit leaves the fans on. After a crash, though, the kernel releases the line with whatever value it had, which may be off. So the unit still gets `ExecStopPost=/usr/bin/pinctrl set 6 op dh` (step 5); systemd runs it after a crash too.
 - If the line can't be requested (for example while SunFounder's service holds it), picontrol logs it and tries again every 10 s.
 - The fan LED (`hardware.fan_led`, GPIO 5) follows the case fans. It is used only when the HAT has one (later revisions) or the config says so, so the owner's `0306V10` never has pin 5 touched.
 
