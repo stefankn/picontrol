@@ -7,6 +7,8 @@
 //	picontrol probe [-watch 1s]    print the hardware found, read-only
 //	picontrol restore-trips        put back the CPU fan trips saved at boot
 //	picontrol grant-trips          let the picontrol group write the trips (root)
+//	picontrol update [-check] [-version vX.Y.Z]
+//	                               install the latest release from GitHub (root)
 //	picontrol version              print the version
 package main
 
@@ -37,6 +39,7 @@ func main() {
 			"probe":         probe,
 			"restore-trips": restoreTrips,
 			"grant-trips":   grantTrips,
+			"update":        runUpdate,
 			"version":       printVersion,
 		}[os.Args[1]]
 		if sub != nil {

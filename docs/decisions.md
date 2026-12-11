@@ -21,6 +21,7 @@ The choices made for picontrol, our replacement for SunFounder's Pironman 5 soft
 | D11 | Short in-memory history, no InfluxDB | Proposed |
 | D12 | Go libraries | Proposed |
 | D13 | Releases built by GitHub Actions from `v*` tags | Decided |
+| D14 | Updates with `picontrol update` | Proposed |
 
 ## D1. Write our own service
 
@@ -241,6 +242,25 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 - The assets are `picontrol_X.Y.Z_linux_arm64.tar.gz` and `SHA256SUMS`. The tarball holds a folder of the same name with the binary, `README.md`, `install.sh` and `uninstall.sh`, and `deploy/` with the unit, the sysusers file and the polkit rule. Its files belong to root in the archive.
 - The binary is built in CI, not on the Mac, so a release doesn't depend on the state of a local checkout. `just dist` builds the same tarball locally. The version comes from `git describe`, as before. `picontrol version` prints it.
 - `.github/workflows/ci.yml` runs the same checks on every push to `main` and on pull requests.
+
+## D14. Updates with `picontrol update`
+
+**Status:** Proposed. Agreed with the owner as a plan; to be confirmed once it has run on the Pi. Modelled on `finch-update` in the owner's Finch project.
+
+`sudo picontrol update` updates picontrol to the latest release in one step, instead of downloading the tarball and running `install.sh` by hand.
+
+- A subcommand of the binary, in Go (`internal/update`, `cmd/picontrol/update.go`), not a shell script: Raspberry Pi OS has no `jq`, and the command comes with the binary. Standard library only.
+- The repository is public, so it needs no GitHub token. It asks `GET /repos/stefankn/picontrol/releases/latest`, which leaves pre-releases out, or `/releases/tags/<tag>` with `-version`.
+- If the release's tag equals the running binary's version, it is up to date and stops. Plain equality: a development build counts as different. `-check` only prints what is installed and what is out, and needs no root.
+- It downloads `picontrol_X.Y.Z_linux_arm64.tar.gz` and `SHA256SUMS` (D13) into a temporary folder, checks the checksum and unpacks the tarball. Unpacking writes only folders and regular files, and refuses paths outside the folder.
+- It copies `/usr/local/bin/picontrol` to `picontrol.previous`, then runs the release's own `install.sh`. That way changes to the unit, the polkit rule and the sysusers file come along, not just the binary. `install.sh` already fails when picontrol doesn't stay up.
+- If `install.sh` fails, it copies `picontrol.previous` back and restarts picontrol. Only the binary is put back; the new release's unit and polkit rule stay. `uninstall.sh` also removes `picontrol.previous`.
+- `-version vX.Y.Z` installs a given release, which is also how to go back.
+
+**Later:** "new version available" and an Update button in the web UI.
+
+- Notice: the server looks up the latest release, at most every few hours and cached, with `update.Client.Latest`, and adds it to `web.Info` next to `Version`. The System page shows "vX.Y.Z available" with a link to the release notes. A failed lookup, such as without internet, shows nothing.
+- Button: the service is sandboxed and not root (D7), so it can't install itself. A one-shot `picontrol-update.service` runs `picontrol update` as root, and the polkit rule lets user `picontrol` start just that unit, as it does for power-off and reboot. `POST /api/update` starts it, behind the D6 guard. The update restarts picontrol, so the UI reconnects over the WebSocket and sees the new version. The outcome is in `journalctl -u picontrol-update`.
 
 ## Open questions
 

@@ -21,7 +21,7 @@ if [[ -x /usr/local/bin/picontrol ]]; then
 fi
 
 say "Removing the binary, the unit, the polkit rule and the sysusers file"
-rm -f /usr/local/bin/picontrol \
+rm -f /usr/local/bin/picontrol /usr/local/bin/picontrol.previous \
     /etc/systemd/system/picontrol.service \
     /etc/polkit-1/rules.d/50-picontrol.rules \
     /etc/sysusers.d/picontrol.conf

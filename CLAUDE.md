@@ -29,8 +29,8 @@ Decided items are settled with the owner; don't reopen them without a new reason
      - the files in the tarball through `just dist`, and `just lint-sh` (shellcheck, also in CI).
      - No udev rules are needed (research.md), and there is no import of the SunFounder settings (D8).
      - Also checked on the Mac: shellcheck; `systemd-analyze verify` and `systemd-sysusers` in a Debian 12 container (systemd 252, as on the Pi); the polkit rule's logic.
-- Later: history (D11), the Fan manual override, the license (D10).
-- Done outside the numbered steps: releases through GitHub Actions (D13), `picontrol version`. `v0.1.0` was released and verified on the owner's Pi (see research.md).
+- Later: history (D11), the Fan manual override, the license (D10), "new version available" and an Update button in the web UI (D14, "Later").
+- Done outside the numbered steps: releases through GitHub Actions (D13), `picontrol version`, `picontrol update` (D14: `internal/update`, `cmd/picontrol/update.go`; still to see on the Pi). `v0.1.0` was released and verified on the owner's Pi (see research.md).
 - The owner keeps `pironman5` disabled while developing (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6, which disturbs picontrol's tests.
 
 ## The target device

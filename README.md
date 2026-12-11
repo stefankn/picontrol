@@ -74,7 +74,16 @@ sudo ./install.sh
 
 The web UI is then at `http://<hostname>.local:8081/`, and the log is in `journalctl -u picontrol -f`. The settings live in `/etc/picontrol/config.json`. Until the first change in the UI there is no file, and the defaults apply.
 
-**Update:** run `install.sh` from a newer release. It keeps the config.
+**Update:**
+
+```sh
+picontrol update -check     # is a newer release out?
+sudo picontrol update       # install it
+```
+
+`picontrol update` looks up the latest release on GitHub, downloads it with its `SHA256SUMS`, checks the checksum and runs the release's own `install.sh`, so a new unit file or polkit rule comes along too. It keeps the config. The binary it replaces stays in `/usr/local/bin/picontrol.previous`; if `install.sh` fails, for example because picontrol doesn't stay up, it puts that binary back and restarts it. To install a particular release, also to go back to an earlier one: `sudo picontrol update -version v0.2.0`.
+
+Releases before `update` came in (0.2.0 and earlier) don't have the command: update those once by hand, by running `install.sh` from a newer release.
 
 **Uninstall:** `sudo ./uninstall.sh`. It stops picontrol, puts the kernel's fan trip points back and removes what `install.sh` installed. It keeps the config, the state, the user and the `config.txt` lines, and prints how to remove them. To bring the SunFounder service back, run `sudo systemctl enable --now pironman5`.
 
