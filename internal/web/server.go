@@ -72,6 +72,9 @@ type Server struct {
 	// Update reports the last lookup of the latest release; nil answers
 	// that nothing has been checked.
 	Update func() update.State
+	// CheckUpdate looks up the latest release now, such as
+	// (*update.Checker).Check; nil answers that checking is off.
+	CheckUpdate func(context.Context) (update.State, error)
 	// Hostname is the Pi's hostname, for the Host check (see guard).
 	Hostname string
 	// UI is the built web UI; nil serves a placeholder page.
@@ -141,6 +144,7 @@ func (s *Server) apiRoutes() []route {
 			}
 			writeJSON(w, http.StatusOK, st)
 		}},
+		{"POST /api/update/check", s.checkUpdate},
 		{"GET /api/config", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, s.Store.Get())
 		}},
@@ -201,6 +205,24 @@ func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 	default:
 		slog.Info("config changed through the API", "patch", string(body))
 		writeJSON(w, http.StatusOK, cfg)
+	}
+}
+
+func (s *Server) checkUpdate(w http.ResponseWriter, r *http.Request) {
+	if s.CheckUpdate == nil {
+		writeError(w, http.StatusConflict, update.ErrCheckOff.Error())
+		return
+	}
+	st, err := s.CheckUpdate(r.Context())
+	switch {
+	case errors.Is(err, update.ErrCheckOff):
+		writeError(w, http.StatusConflict, err.Error())
+	case r.Context().Err() != nil:
+		// The client is gone.
+	case err != nil:
+		writeError(w, http.StatusBadGateway, err.Error())
+	default:
+		writeJSON(w, http.StatusOK, st)
 	}
 }
 

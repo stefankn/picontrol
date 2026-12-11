@@ -60,6 +60,13 @@ const allowed = {
 };
 
 const info = { version: 'mock', hat: '0306V10', fan_led: false, vibration_switch: false, allowed };
+const updateState = {
+  current: 'mock',
+  checked: true,
+  latest: 'v9.9.9',
+  available: true,
+  url: 'https://github.com/stefankn/picontrol/releases',
+};
 
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -205,9 +212,12 @@ export function mockBackend(): Plugin {
         if (req.method === 'GET' && path === '/config') return json(res, 200, config);
         if (req.method === 'GET' && path === '/update') {
           const on = (config.updates as Obj).check;
-          return json(res, 200, on
-            ? { current: 'mock', checked: true, latest: 'v9.9.9', available: true, url: 'https://github.com/stefankn/picontrol/releases' }
-            : { current: 'mock', checked: false, available: false });
+          return json(res, 200, on ? updateState : { current: 'mock', checked: false, available: false });
+        }
+        if (req.method === 'POST' && path === '/update/check') {
+          if (!(config.updates as Obj).check) return json(res, 409, { error: 'checking for new versions is off' });
+          await new Promise((r) => setTimeout(r, 800)); // GitHub takes a moment
+          return json(res, 200, updateState);
         }
         if (req.method === 'GET' && path === '/status') return json(res, 200, latest);
         if (req.method === 'GET' && path === '/history') {

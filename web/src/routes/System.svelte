@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { RefreshCw } from '@lucide/svelte';
+  import { checkUpdate } from '../lib/api';
   import { ConfigForm } from '../lib/form.svelte';
   import { live } from '../lib/live.svelte';
   import SaveBar from '../lib/SaveBar.svelte';
@@ -22,6 +24,29 @@
   };
 
   const yesNo = (b: boolean) => (b ? 'yes' : 'no');
+
+  // "Check now" needs checking on, saved as well as in the form: the
+  // server answers 409 while the saved updates.check is off.
+  const canCheck = $derived(!!live.config?.updates.check && form.draft.updates.check);
+  let checking = $state(false);
+  let checkResult = $state<{ error: boolean; text: string } | null>(null);
+
+  async function checkNow() {
+    checking = true;
+    checkResult = null;
+    try {
+      const u = await checkUpdate();
+      live.update = u;
+      checkResult = {
+        error: false,
+        text: u.available ? `${u.latest} is available.` : `No newer version. The latest release is ${u.latest}.`,
+      };
+    } catch (e) {
+      checkResult = { error: true, text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      checking = false;
+    }
+  }
 </script>
 
 <div class="flex flex-col gap-4">
@@ -79,11 +104,24 @@
       </fieldset>
       <fieldset class="fieldset">
         <legend class="fieldset-legend">New versions</legend>
-        <label class="label gap-2">
-          <input type="checkbox" class="toggle toggle-primary" bind:checked={form.draft.updates.check} />
-          Check for new versions
-        </label>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label class="label gap-2">
+            <input type="checkbox" class="toggle toggle-primary" bind:checked={form.draft.updates.check} />
+            Check for new versions
+          </label>
+          <button type="button" class="btn btn-sm" disabled={!canCheck || checking} onclick={checkNow}>
+            {#if checking}
+              <span class="loading loading-spinner loading-xs"></span>
+            {:else}
+              <RefreshCw class="size-4" />
+            {/if}
+            Check now
+          </button>
+        </div>
         <p class="label">Asks GitHub for the latest release every few hours. Nothing else is sent.</p>
+        {#if checkResult}
+          <p class="label" class:text-error={checkResult.error} role="status">{checkResult.text}</p>
+        {/if}
       </fieldset>
     </div>
   </div>

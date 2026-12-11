@@ -155,3 +155,54 @@ func TestCheckerDevBuild(t *testing.T) {
 		t.Errorf("State() = %+v; a dev build should never see an update", s)
 	}
 }
+
+func TestCheckerCheck(t *testing.T) {
+	gh := &fakeLatest{tag: "v0.5.0"}
+	c := &Checker{Client: gh.client(t), Current: "v0.4.0", Interval: time.Hour, RetryInterval: time.Hour}
+	ctx, cancel := context.WithCancel(context.Background())
+	enabled := make(chan bool, 1)
+	done := make(chan struct{})
+	go func() { c.Run(ctx, enabled); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	if _, err := c.Check(ctx); err != ErrCheckOff {
+		t.Fatalf("Check() while off: %v, want ErrCheckOff", err)
+	}
+	if gh.count() != 0 {
+		t.Fatal("looked up while off")
+	}
+
+	enabled <- true
+	waitFor(t, c, "the first lookup", func(s State) bool { return s.Checked })
+
+	// Within a minute of a good lookup, Check answers without asking.
+	gh.set("v0.6.0")
+	n := gh.count()
+	if s, err := c.Check(ctx); err != nil || s.Latest != "v0.5.0" || gh.count() != n {
+		t.Errorf("Check() right after a lookup = %+v, %v, %d lookups; want the last result, none", s, err, gh.count()-n)
+	}
+
+	// Later, it looks up now.
+	c.mu.Lock()
+	c.lastOK = time.Now().Add(-2 * recheckAfter)
+	c.mu.Unlock()
+	if s, err := c.Check(ctx); err != nil || s.Latest != "v0.6.0" || !s.Available {
+		t.Errorf("Check() = %+v, %v; want v0.6.0 available", s, err)
+	}
+
+	// A failed lookup returns its error and keeps the last result.
+	c.mu.Lock()
+	c.lastOK = time.Time{}
+	c.mu.Unlock()
+	gh.set("")
+	if s, err := c.Check(ctx); err == nil || s.Latest != "v0.6.0" {
+		t.Errorf("Check() with GitHub failing = %+v, %v; want an error and the last result", s, err)
+	}
+
+	// A done context stops the wait.
+	short, stop := context.WithCancel(ctx)
+	stop()
+	if _, err := c.Check(short); err != context.Canceled {
+		t.Errorf("Check() with a done context: %v", err)
+	}
+}

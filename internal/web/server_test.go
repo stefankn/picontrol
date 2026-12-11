@@ -222,6 +222,33 @@ func TestUpdate(t *testing.T) {
 	}
 }
 
+func TestCheckUpdate(t *testing.T) {
+	r := newRig(t)
+	// Without a checker: off.
+	if code, body := r.do("POST", "/api/update/check", ""); code != 409 {
+		t.Errorf("check without a checker: %d %s, want 409", code, body)
+	}
+
+	var err error
+	r.srv.CheckUpdate = func(context.Context) (update.State, error) {
+		return update.State{Current: "v0.4.0", Checked: true, Latest: "v0.5.0", URL: "https://example.test/v0.5.0", Available: true}, err
+	}
+	if code, body := r.do("POST", "/api/update/check", ""); code != 200 || !strings.Contains(body, `"latest":"v0.5.0"`) {
+		t.Errorf("check: %d %s", code, body)
+	}
+	err = update.ErrCheckOff
+	if code, body := r.do("POST", "/api/update/check", ""); code != 409 {
+		t.Errorf("check while off: %d %s, want 409", code, body)
+	}
+	err = errors.New("looking up the latest release: 403 rate limited")
+	if code, body := r.do("POST", "/api/update/check", ""); code != 502 || !strings.Contains(body, "rate limited") {
+		t.Errorf("failed check: %d %s, want 502", code, body)
+	}
+	if code, _ := r.do("GET", "/api/update/check", ""); code != 404 {
+		t.Errorf("GET of the check route: %d, want 404", code)
+	}
+}
+
 func TestCollectWithoutSources(t *testing.T) {
 	st := StatusSource{Sample: oled.Unknown}.Collect()
 	if st.TemperatureC != nil || st.CPUPercent != nil || st.CPUFan.Present || st.CaseFans.On != nil {

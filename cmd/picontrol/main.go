@@ -143,6 +143,7 @@ func run(configPath, stateDir string) error {
 
 	srv := newServer(store, h, fan, caseFans, power, func() { restart(errRestart) })
 	srv.Update = checker.State
+	srv.CheckUpdate = checker.Check
 	wg.Go(func() { srv.Run(ctx) })
 
 	<-ctx.Done()

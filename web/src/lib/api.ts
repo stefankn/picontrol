@@ -35,6 +35,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const getInfo = () => call<Info>('GET', 'info');
 export const getUpdate = () => call<UpdateState>('GET', 'update');
+/** Looks for a newer release now; waits for GitHub. */
+export const checkUpdate = () => call<UpdateState>('POST', 'update/check');
 /** The status samples of the last hour, those at or after from (unix seconds) if given. */
 export const getHistory = (from?: number) => call<History>('GET', 'history' + (from === undefined ? '' : `?from=${from}`));
 export const getConfig = () => call<Config>('GET', 'config');

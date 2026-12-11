@@ -72,6 +72,36 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/UpdateState" }
         "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/update/check:
+    post:
+      tags: [status]
+      operationId: checkUpdate
+      summary: Look for a newer release now
+      description: >
+        Looks up the latest release on GitHub now and waits for the answer, at
+        most about 30 seconds. Within a minute of a successful lookup it
+        answers with that result instead of asking GitHub again. A successful
+        lookup also moves the next scheduled one a few hours on. Needs
+        `Content-Type: application/json` although it takes no body.
+      responses:
+        "200":
+          description: The new result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpdateState" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "`updates.check` is off."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+        "502":
+          description: The lookup failed; the last result is kept.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/config:
     get:
       tags: [config]
