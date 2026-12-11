@@ -1,10 +1,17 @@
-# Vet, test and type-check every push to main and every pull request.
+# Vet, test and type-check every push to main and every pull request,
+# unless it changes only documentation.
 name: ci
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
 permissions:
   contents: read
