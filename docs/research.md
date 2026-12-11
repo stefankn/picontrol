@@ -272,4 +272,10 @@ What they mean:
   - After SIGINT, picontrol set the line high and released it. A second later the pin was still `op dh`: **on the Pi 5, a released line keeps its last value**, and doesn't go back to an input.
   - In mode 4 at about 39 °C (step 0), picontrol switched the fans off within a second (`case fans off step=0 mode=4`).
 - ~~That high means the fans run.~~ Done: after picontrol exits with GPIO 6 high, the case fans run and their RGB LEDs light up.
+- ~~How the power button appears to user space.~~ Done on 2026-12-11, read-only, with SunFounder's service stopped:
+  - `/proc/bus/input/devices`: name `pwr_button`, `Phys=gpio-keys/input0`, handlers `kbd event0`. `EV=3` means key and sync events only, with **no autorepeat**, so a long press has to be timed from the press event. The `KEY` bitmap `10000000000000 0` is two 64-bit words, high word first: 1 << 52 in the second word is bit 116, **`KEY_POWER`**, the only key.
+  - `/dev/input/event*` are `root:input`, mode `0660`. The owner's user is in `input`, so a service in that group can read the button without root.
+  - logind has no overrides (every `Handle*` line in `logind.conf` is commented out), so its defaults apply: **`HandlePowerKey=poweroff`**, `HandlePowerKeyLongPress=ignore`, `PowerKeyIgnoreInhibited=no`. Without a grab, one short press shuts the Pi down.
+  - `fuser`: `systemd-logind` and `thd` (triggerhappy, user `nobody`) hold every event node open, but neither grabs it. picontrol's `EVIOCGRAB` should succeed and hide the presses from both.
+  - polkit is version 122, so rules are JavaScript `.rules` files. `ls` of `/etc/polkit-1/rules.d/` and `/usr/share/polkit-1/rules.d/` printed nothing, with errors hidden. That leaves open whether the directories are empty, missing or unreadable for a normal user; on Debian `/etc/polkit-1/rules.d` is normally readable by root and `polkitd` only.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.
