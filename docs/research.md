@@ -229,5 +229,10 @@ What they mean:
   - `pwm-fan` is `cooling_device0` with `max_state` 4.
   - `fan1_input` exists and reads 0 RPM at step 0, at about 42 °C.
   - Not yet seen: the RPM at higher steps.
+- ~~Whether picontrol can write and restore the fan curve.~~ Done on 2026-12-11, run as root with SunFounder's service still running:
+  - The service wrote the curve `[45, 55, 65, 75]`, and `probe` read back 45 / 55 / 65 / 75 °C. The critical trip stayed at 110 °C.
+  - `restore-trips` put back 50 / 60 / 67.5 / 75 °C from the state file.
+  - SunFounder's service did not overwrite the trips while this ran.
+  - The temperature was about 40 °C, so the fan stayed at step 0. The curve has not yet been seen to change the fan's step.
 - The SPI clock and bit encoding that `neopixel_spi` uses, to copy in Go.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.
