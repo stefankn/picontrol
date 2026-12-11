@@ -6,6 +6,7 @@
 //	picontrol [-config path]       run the service
 //	picontrol probe [-watch 1s]    print the hardware found, read-only
 //	picontrol restore-trips        put back the CPU fan trips saved at boot
+//	picontrol version              print the version
 package main
 
 import (
@@ -31,7 +32,11 @@ import (
 
 func main() {
 	if len(os.Args) > 1 {
-		sub := map[string]func([]string) error{"probe": probe, "restore-trips": restoreTrips}[os.Args[1]]
+		sub := map[string]func([]string) error{
+			"probe":         probe,
+			"restore-trips": restoreTrips,
+			"version":       printVersion,
+		}[os.Args[1]]
 		if sub != nil {
 			if err := sub(os.Args[2:]); err != nil {
 				fmt.Fprintf(os.Stderr, "picontrol %s: %v\n", os.Args[1], err)
@@ -69,6 +74,11 @@ func main() {
 
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
+
+func printVersion([]string) error {
+	fmt.Println(version)
+	return nil
+}
 
 // errRestart is returned by run when a restart was asked for through the
 // API. picontrol then exits with restartExitStatus, which the systemd

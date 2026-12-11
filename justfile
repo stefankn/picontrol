@@ -13,6 +13,37 @@ build: ui go
 # UI and static linux/arm64 binary for the Raspberry Pi 5.
 build-pi: ui go-pi
 
+# The release tarball and its checksums in dist/, as GitHub Actions publishes them (D13).
+dist: build-pi
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name="picontrol_{{trim_start_match(version, "v")}}_linux_arm64"
+    rm -rf dist && mkdir -p "dist/$name"
+    cp {{bin}} README.md "dist/$name/"
+    COPYFILE_DISABLE=1 tar -C dist -czf "dist/$name.tar.gz" "$name"
+    rm -r "dist/$name"
+    (cd dist && shasum -a 256 "$name.tar.gz" > SHA256SUMS)
+    cat dist/SHA256SUMS
+
+# Tag main as vX.Y.Z and push the tag; GitHub Actions builds the release (D13).
+release v:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tag="v{{v}}"
+    fail() { echo "release: $*" >&2; exit 1; }
+    [[ "{{v}}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || fail "version must look like 1.2.3 or 1.2.3-rc.1"
+    [[ -z "$(git status --porcelain)" ]] || fail "the working tree has changes"
+    [[ "$(git branch --show-current)" == main ]] || fail "not on main"
+    git fetch --quiet origin main --tags
+    [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || fail "main and origin/main differ; push or pull first"
+    ! git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null || fail "tag $tag exists"
+    ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || fail "tag $tag exists on origin"
+    just vet test check
+    git tag -a "$tag" -m "picontrol $tag"
+    git push origin "$tag"
+    url="$(gh repo view --json url --jq .url 2>/dev/null || git remote get-url origin | sed -E 's#^git@([^:]+):#https://\1/#; s#\.git$##')"
+    echo "Pushed $tag. The build: $url/actions"
+
 # The binary alone, with whatever web/dist holds.
 go:
     go build -ldflags="{{ldflags}}" -o {{bin}} {{pkg}}
@@ -46,5 +77,5 @@ vet:
     go vet ./...
 
 clean:
-    rm -rf bin
+    rm -rf bin dist
     find web/dist -mindepth 1 ! -name .gitkeep -delete

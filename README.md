@@ -88,6 +88,21 @@ Button:       pwr_button at /dev/input/event0, readable
 
 Running the service itself (`sudo /tmp/picontrol -config … -state-dir …`) writes the fan curve from the config (`fan.trips_c`) to the kernel's trip points, so it needs root. It first saves the trips the kernel had in the state directory (default `/var/lib/picontrol`). `picontrol restore-trips -state-dir …` writes them back. A reboot also resets them to the kernel's defaults.
 
+### From a release
+
+Each [release](https://github.com/stefankn/picontrol/releases) has a `linux_arm64` tarball and a `SHA256SUMS` file. On the Pi:
+
+```sh
+v=1.0.0
+curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/picontrol_${v}_linux_arm64.tar.gz
+curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/SHA256SUMS
+sha256sum -c SHA256SUMS
+tar xzf picontrol_${v}_linux_arm64.tar.gz
+picontrol_${v}_linux_arm64/picontrol version
+```
+
+There is no installer yet; the systemd unit and the rules come in a later step.
+
 ## Development
 
 ```sh
@@ -96,12 +111,14 @@ just check       # type-check the web UI
 just ui-dev      # the web UI with a mock backend, no Pi needed
 just build       # for the development machine
 just build-pi    # GOOS=linux GOARCH=arm64 CGO_ENABLED=0
+just dist        # the release tarball and SHA256SUMS in dist/
+just release 1.2.3   # tag v1.2.3 and push it; GitHub Actions publishes the release
 ```
 
 The project uses pure Go libraries only, so the binary cross-compiles without a C toolchain.
 
 ```
-cmd/picontrol/      main, and the probe and restore-trips commands
+cmd/picontrol/      main, and the probe, restore-trips and version commands
 internal/config/    load, validate and save the config; notify subscribers
 internal/hw/        hardware drivers
 internal/control/   case fans, LED effects, OLED paging, button gestures and actions

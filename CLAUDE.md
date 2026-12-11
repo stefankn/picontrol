@@ -36,6 +36,12 @@ Development happens on a Mac; this machine can't reach the Pi. To check somethin
 
 - Cross-compile for the Pi: `GOOS=linux GOARCH=arm64 CGO_ENABLED=0`. Pure Go libraries only (D3, D12).
 - The Svelte build (`web/dist`) is embedded with `//go:embed` (D4). `just build-pi` builds the UI first; it needs Node and npm.
+
+## Releases (D13)
+
+- `just release X.Y.Z` tags `main` as `vX.Y.Z` and pushes the tag. `.github/workflows/release.yml` then builds and publishes the GitHub release. `just dist` builds the same tarball locally into `dist/`.
+- To redo a failed release: fix the problem, delete the tag (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`) and run `just release X.Y.Z` again. To build an existing tag again, run the workflow by hand with that tag.
+- `.github/workflows/ci.yml` runs `just ui vet test check` on pushes to `main` and on pull requests.
 - `web/src/lib/ledPreview.ts` ports `control.Frame`: change both together.
 - Don't copy code from the SunFounder repositories: they are GPL-2.0 and picontrol's license is still open (D10). Use them only to learn how the hardware behaves.
 

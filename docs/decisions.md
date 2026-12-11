@@ -20,6 +20,7 @@ The choices made for picontrol, our replacement for SunFounder's Pironman 5 soft
 | D10 | Clean implementation, no copied GPL code | Proposed |
 | D11 | Short in-memory history, no InfluxDB | Proposed |
 | D12 | Go libraries | Proposed |
+| D13 | Releases built by GitHub Actions from `v*` tags | Proposed |
 
 ## D1. Write our own service
 
@@ -227,6 +228,16 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 | HTTP | standard library `net/http` |
 | WebSocket | `github.com/coder/websocket` |
 | Shutdown/reboot | `systemctl poweroff` / `systemctl reboot` through `os/exec` (D7). Agreed with the owner. |
+
+## D13. Releases built by GitHub Actions from `v*` tags
+
+**Status:** Proposed
+
+- A release is a semver tag `vX.Y.Z` on `main`, or `vX.Y.Z-rc.N` and the like for a pre-release. `just release X.Y.Z` checks that the tree is clean, that `main` matches `origin/main` and that the tag is new. It then runs `just vet test check`, creates the annotated tag and pushes it.
+- The tag starts `.github/workflows/release.yml`. It runs `just ui vet test check`, then `just dist`, and publishes a GitHub release with generated notes. A tag with a `-` becomes a pre-release. It uses the built-in `GITHUB_TOKEN` and needs no secrets. `workflow_dispatch` with a tag builds an existing tag again and replaces its assets.
+- The assets are `picontrol_X.Y.Z_linux_arm64.tar.gz` (the binary and README.md in a folder of the same name) and `SHA256SUMS`. Step 5 adds the unit, the rules, the default config and the install script to the tarball.
+- The binary is built in CI, not on the Mac, so a release doesn't depend on the state of a local checkout. `just dist` builds the same tarball locally. The version comes from `git describe`, as before. `picontrol version` prints it.
+- `.github/workflows/ci.yml` runs the same checks on every push to `main` and on pull requests.
 
 ## Open questions
 
