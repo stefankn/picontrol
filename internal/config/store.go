@@ -85,6 +85,50 @@ func (s *Store) Update(fn func(*Config) error) (Config, error) {
 	if err := fn(&next); err != nil {
 		return s.cfg.Clone(), err
 	}
+	return s.commit(next)
+}
+
+// Patch applies a JSON merge patch (RFC 7396) to the current config, such
+// as {"leds": {"color": "#ff0000"}}: objects merge, other values replace
+// the old ones, and null puts a key back to its default. Keys picontrol
+// doesn't know, values of the wrong type and invalid values are a
+// ValidationErrors; then nothing changes.
+func (s *Store) Patch(patch []byte) (Config, error) {
+	var p map[string]any
+	dec := json.NewDecoder(bytes.NewReader(patch))
+	dec.UseNumber()
+	if err := dec.Decode(&p); err != nil || p == nil {
+		return s.Get(), errors.New("the patch must be a JSON object")
+	}
+	if dec.More() {
+		return s.Get(), errors.New("the patch must be a single JSON object")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, err := toMap(s.cfg)
+	if err != nil {
+		return s.cfg.Clone(), err
+	}
+	if errs := unknownKeys(current, p, ""); len(errs) > 0 {
+		return s.cfg.Clone(), errs
+	}
+	merged, err := json.Marshal(applyPatch(current, p))
+	if err != nil {
+		return s.cfg.Clone(), err
+	}
+	// Over the defaults, so deleted keys get their default values, as
+	// keys missing from the file do in Load.
+	next := Default()
+	if err := json.Unmarshal(merged, &next); err != nil {
+		return s.cfg.Clone(), typeError(err)
+	}
+	return s.commit(next)
+}
+
+// commit validates next, saves it and tells subscribers. Must be called
+// with s.mu held.
+func (s *Store) commit(next Config) (Config, error) {
 	if err := next.Validate(); err != nil {
 		return s.cfg.Clone(), err
 	}

@@ -1,0 +1,254 @@
+// Package web serves picontrol's HTTP API, its WebSocket and the UI.
+package web
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/stefankn/picontrol/internal/config"
+	"github.com/stefankn/picontrol/internal/control"
+)
+
+// Info describes this picontrol and the values the config allows, so the UI
+// doesn't need its own copy of them.
+type Info struct {
+	Version string `json:"version"`
+	// HAT is the HAT's part number, such as "0306V10", or "" if unknown.
+	HAT string `json:"hat"`
+	// FanLED and VibrationSwitch are what the HAT revision has; the config
+	// can override them.
+	FanLED          bool    `json:"fan_led"`
+	VibrationSwitch bool    `json:"vibration_switch"`
+	Allowed         Allowed `json:"allowed"`
+}
+
+// Allowed lists the values the config accepts for its enumerated keys.
+type Allowed struct {
+	TemperatureUnits []string `json:"temperature_units"`
+	LEDStyles        []string `json:"led_styles"`
+	OLEDRotations    []int    `json:"oled_rotations"`
+	OLEDPages        []string `json:"oled_pages"`
+	ButtonGestures   []string `json:"button_gestures"`
+	ButtonActions    []string `json:"button_actions"`
+}
+
+// AllowedValues returns the lists from the config package.
+func AllowedValues() Allowed {
+	return Allowed{
+		TemperatureUnits: config.TemperatureUnits,
+		LEDStyles:        config.LEDStyles,
+		OLEDRotations:    config.OLEDRotations,
+		OLEDPages:        config.OLEDPages,
+		ButtonGestures:   config.ButtonGestures,
+		ButtonActions:    config.ButtonActions,
+	}
+}
+
+// Power shuts down or reboots the Pi, such as *control.Power.
+type Power interface {
+	Do(action string) error
+}
+
+// Server is picontrol's web server.
+type Server struct {
+	Store  *config.Store
+	Status StatusSource
+	Power  Power
+	// Restart stops picontrol so that systemd starts it again.
+	Restart func()
+	Info    Info
+	// Hostname is the Pi's hostname, for the Host check (see guard).
+	Hostname string
+	// UI is the built web UI; nil serves a placeholder page.
+	UI fs.FS
+
+	// Interval is how often the status is sampled; RetryInterval how often
+	// a failed listen is tried again.
+	Interval      time.Duration
+	RetryInterval time.Duration
+
+	hub *hub
+}
+
+//go:embed placeholder.html
+var placeholder []byte
+
+// Handler returns the server's routes, behind the D6 guard. It is
+// exported for tests; Run uses it.
+func (s *Server) Handler() http.Handler {
+	if s.hub == nil {
+		s.hub = newHub(s.Status.Collect, s.Store, s.interval())
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.Info)
+	})
+	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.Store.Get())
+	})
+	mux.HandleFunc("PATCH /api/config", s.patchConfig)
+	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.hub.status())
+	})
+	mux.HandleFunc("POST /api/system/{action}", s.system)
+	mux.HandleFunc("GET /api/ws", s.hub.serveWS)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "no such API route: "+r.Method+" "+r.URL.Path)
+	})
+	if s.UI != nil {
+		mux.Handle("GET /", http.FileServerFS(s.UI))
+	} else {
+		mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Write(placeholder)
+		})
+	}
+	return guard(s.Hostname, noStore(mux))
+}
+
+func (s *Server) interval() time.Duration {
+	if s.Interval > 0 {
+		return s.Interval
+	}
+	return time.Second
+}
+
+// maxPatch is the largest config patch accepted; the whole config is
+// about 1 KiB.
+const maxPatch = 64 << 10
+
+func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPatch))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "the patch is too large")
+		return
+	}
+	cfg, err := s.Store.Patch(body)
+	var verrs config.ValidationErrors
+	switch {
+	case errors.As(err, &verrs):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid config", "errors": verrs})
+	case err != nil:
+		writeError(w, http.StatusBadRequest, err.Error())
+	default:
+		slog.Info("config changed through the API", "patch", string(body))
+		writeJSON(w, http.StatusOK, cfg)
+	}
+}
+
+func (s *Server) system(w http.ResponseWriter, r *http.Request) {
+	switch action := r.PathValue("action"); action {
+	case "poweroff", "reboot":
+		err := s.Power.Do(action)
+		switch {
+		case errors.Is(err, control.ErrPowerBusy):
+			writeError(w, http.StatusConflict, err.Error())
+		case err != nil:
+			writeError(w, http.StatusInternalServerError, err.Error())
+		default:
+			slog.Info("power action requested through the API", "action", action)
+			writeJSON(w, http.StatusAccepted, map[string]string{"status": action + " started"})
+		}
+	case "restart":
+		slog.Info("restart requested through the API")
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "restarting"})
+		go s.Restart()
+	default:
+		writeError(w, http.StatusNotFound, "unknown system action "+action+"; use poweroff, reboot or restart")
+	}
+}
+
+// Run serves until ctx is done. If the address can't be listened on, it
+// logs that and tries again every RetryInterval, so the drivers keep
+// running. server.listen is read once: a change applies at the next start,
+// because a wrong address would otherwise lock the UI out at once.
+func (s *Server) Run(ctx context.Context) {
+	handler := s.Handler()
+	addr := s.Store.Get().Server.Listen
+	go s.hub.run(ctx)
+	go func() {
+		for l := range config.Watch(ctx, s.Store, func(c config.Config) string { return c.Server.Listen }) {
+			if l != addr {
+				slog.Info("server.listen changed; it takes effect when picontrol next starts", "listening_on", addr, "new", l)
+			}
+		}
+	}()
+
+	ln, ok := s.listen(ctx, addr)
+	if !ok {
+		return
+	}
+	srv := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(shutdownCtx)
+	}()
+	slog.Info("web server listening", "addr", ln.Addr().String())
+	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		slog.Error("web server failed", "err", err)
+	}
+	<-done
+}
+
+// listen opens addr, trying again every RetryInterval until it works or
+// ctx is done.
+func (s *Server) listen(ctx context.Context, addr string) (net.Listener, bool) {
+	retry := s.RetryInterval
+	if retry <= 0 {
+		retry = 10 * time.Second
+	}
+	var lastErr string
+	for {
+		ln, err := net.Listen("tcp", addr)
+		if err == nil {
+			return ln, true
+		}
+		if err.Error() != lastErr {
+			slog.Warn("web server can't listen; retrying", "addr", addr, "err", err, "every", retry)
+			lastErr = err.Error()
+		}
+		select {
+		case <-ctx.Done():
+			return nil, false
+		case <-time.After(retry):
+		}
+	}
+}
+
+// noStore keeps browsers from caching API answers.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.URL.Path) >= 5 && r.URL.Path[:5] == "/api/" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.Encode(v)
+}
+
+func writeError(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]string{"error": msg})
+}

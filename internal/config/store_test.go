@@ -279,3 +279,142 @@ func TestGetReturnsACopy(t *testing.T) {
 		t.Error("changing Get()'s result changed the store")
 	}
 }
+
+func TestPatch(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		patch string
+		edit  func(*Config) // the expected change from the starting config
+	}{
+		{"nested value", `{"leds": {"color": "#ff0000", "brightness": 80}}`,
+			func(c *Config) { c.LEDs.Color, c.LEDs.Brightness = "#ff0000", 80 }},
+		{"top-level value", `{"temperature_unit": "F"}`,
+			func(c *Config) { c.TemperatureUnit = "F" }},
+		{"array replaced whole", `{"oled": {"pages": ["disk"]}}`,
+			func(c *Config) { c.OLED.Pages = []string{"disk"} }},
+		{"one map entry", `{"button": {"actions": {"click": "none"}}}`,
+			func(c *Config) { c.Button.Actions["click"] = "none" }},
+		{"null restores a default", `{"oled": {"rotation": null}, "button": {"actions": {"double_click": null}}}`,
+			func(c *Config) { c.OLED.Rotation = 0; c.Button.Actions["double_click"] = "oled_prev" }},
+		{"pointer set and reset", `{"hardware": {"fan_led": true, "vibration_switch": null}}`,
+			func(c *Config) { on := true; c.Hardware.FanLED = &on; c.Hardware.VibrationSwitch = nil }},
+		{"empty patch", `{}`, func(*Config) {}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := tempPath(t)
+			// Start away from the defaults, so null visibly restores them.
+			writeFile(t, path, `{"oled": {"rotation": 180}, "button": {"actions": {"double_click": "none"}},
+				"hardware": {"vibration_switch": false}}`)
+			s, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := s.Get()
+			tc.edit(&want)
+
+			got, err := s.Patch([]byte(tc.patch))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(s.Get(), want) {
+				t.Errorf("got %+v\nwant %+v", got, want)
+			}
+			s2, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(s2.Get(), want) {
+				t.Errorf("saved %+v\nwant %+v", s2.Get(), want)
+			}
+		})
+	}
+}
+
+func TestPatchRejects(t *testing.T) {
+	for _, tc := range []struct {
+		name, patch string
+		paths       []string // nil: a plain error, not ValidationErrors
+	}{
+		{"not JSON", `{"leds":`, nil},
+		{"not an object", `[1, 2]`, nil},
+		{"null", `null`, nil},
+		{"two values", `{} {}`, nil},
+		{"unknown keys", `{"led": {}, "leds": {"colour": "#ff0000"}, "button": {"actions": {"triple_click": "none"}}}`,
+			[]string{"button.actions.triple_click", "led", "leds.colour"}},
+		{"wrong type", `{"leds": {"brightness": "high"}}`, []string{"leds.brightness"}},
+		{"fraction for an int", `{"leds": {"brightness": 50.5}}`, []string{"leds.brightness"}},
+		{"invalid value", `{"leds": {"brightness": 500}, "oled": {"rotation": 90}}`, []string{"leds.brightness", "oled.rotation"}},
+		{"section replaced by a value", `{"leds": 5}`, []string{"leds"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := tempPath(t)
+			s, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			updates, unsubscribe := s.Subscribe()
+			defer unsubscribe()
+			before, _ := os.ReadFile(path)
+
+			got, err := s.Patch([]byte(tc.patch))
+			if err == nil {
+				t.Fatal("no error")
+			}
+			var verrs ValidationErrors
+			isValidation := errors.As(err, &verrs)
+			if tc.paths == nil && isValidation {
+				t.Errorf("err %v; want a plain error", err)
+			}
+			if tc.paths != nil {
+				var paths []string
+				for _, f := range verrs {
+					paths = append(paths, f.Path)
+				}
+				if !reflect.DeepEqual(paths, tc.paths) {
+					t.Errorf("paths %v, want %v (err %v)", paths, tc.paths, err)
+				}
+			}
+			if !reflect.DeepEqual(got, Default()) || !reflect.DeepEqual(s.Get(), Default()) {
+				t.Error("a rejected patch changed the config")
+			}
+			if after, _ := os.ReadFile(path); string(after) != string(before) {
+				t.Error("a rejected patch changed the file")
+			}
+			select {
+			case <-updates:
+				t.Error("subscribers were told about a rejected patch")
+			default:
+			}
+		})
+	}
+}
+
+func TestPatchKeepsUnknownFileKeysAndNotifies(t *testing.T) {
+	path := tempPath(t)
+	writeFile(t, path, `{"future": {"x": 1}, "leds": {"later": true}}`)
+	s, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updates, unsubscribe := s.Subscribe()
+	defer unsubscribe()
+
+	if _, err := s.Patch([]byte(`{"leds": {"speed": 10}}`)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case c := <-updates:
+		if c.LEDs.Speed != 10 {
+			t.Errorf("subscriber got speed %d, want 10", c.LEDs.Speed)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no update sent")
+	}
+	m := readJSON(t, path)
+	if _, ok := m["future"]; !ok {
+		t.Error("unknown top-level key lost")
+	}
+	if leds := m["leds"].(map[string]any); leds["later"] != true || leds["speed"] != 10.0 {
+		t.Errorf("leds in file = %v", leds)
+	}
+}

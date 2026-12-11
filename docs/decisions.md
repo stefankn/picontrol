@@ -74,6 +74,7 @@ web/                Svelte source
   - **LEDs:** on/off, colour, effect, speed, brightness, with a live preview.
   - **Display:** on/off, rotation, sleep timeout, which pages appear and in what order.
   - **System:** button mapping, restart service, reboot, shut down.
+- The Fan screen's manual override and the LEDs' live preview have no backend yet. They are left for the UI step, when it is clear what they need; the preview can probably run in the browser from the config alone. Agreed with the owner.
 
 ## D5. picontrol controls the CPU fan
 
@@ -145,6 +146,12 @@ No accounts or passwords. Because a web page on any site the owner visits could 
 - accept only `application/json` bodies on write endpoints, which browsers can't send cross-site without a preflight;
 - send no CORS headers.
 
+How the API does it (`internal/web/guard.go`):
+
+- **Host check**, added in step 3. The `Host` header must be an IP address, `localhost`, the Pi's hostname or `<hostname>.local`, or the answer is 421. Without it, a site could point its own domain name at the Pi's address (DNS rebinding): its page's requests would then carry that name in both `Origin` and `Host`, which match, so the Origin check alone would let them through, reads included.
+- On anything but GET and HEAD: an `Origin` header, if present, must name the host being served (403 otherwise). curl and other clients that send none are allowed. `Content-Type` must be `application/json` or `application/merge-patch+json` (415 otherwise). This holds for the system routes too (reboot, power off, restart), which have no body, so a cross-site form can't reach them.
+- The WebSocket uses the library's own Origin check, behind the same Host check.
+
 The listen address is a config option (default `:8080`), so it can be limited to one interface. It must not be exposed to the internet.
 
 ## D7. Run as a dedicated user, not root
@@ -156,6 +163,8 @@ The listen address is a config option (default `:8080`), so it can be limited to
 - Root is needed only for the thermal sysfs files. `ExecStartPre=+` (the `+` runs that one step as root) gives the `picontrol` group write access to the `active` trips' `trip_point_N_temp` files (D5). Nothing else in sysfs needs to be writable.
 - Reboot and shutdown run `systemctl poweroff` and `systemctl reboot`, which ask logind. A polkit rule allows the `picontrol` user `org.freedesktop.login1.power-off`, `power-off-multiple-sessions`, `reboot` and `reboot-multiple-sessions`. Polkit on the owner's Pi is version 122, so the rule is a JavaScript `.rules` file. Running `systemctl` rather than calling logind over D-Bus saves a dependency; agreed with the owner.
 
+- `POST /api/system/restart` makes picontrol exit with status 3 after the drivers have cleaned up. The unit restarts it (`Restart=on-failure`, or `RestartForceExitStatus=3`), so no polkit rule for `systemctl restart` is needed.
+
 This matters more than usual because of D6: anyone on the network can reach the API, so the process should hold as little power as possible.
 
 ## D8. One JSON config file, applied live
@@ -163,7 +172,8 @@ This matters more than usual because of D6: anyone on the network can reach the 
 **Status:** Proposed
 
 - `/etc/picontrol/config.json`, writable by the `picontrol` user.
-- All changes from the UI apply immediately, without a restart. Each driver subscribes to its section of the config.
+- All changes from the UI apply immediately, without a restart. Each driver subscribes to its section of the config. The exception is `server.listen`: it applies at the next start, because a wrong address applied live would lock the UI out.
+- The UI changes the config with `PATCH /api/config`, a JSON merge patch (RFC 7396): it sends only the keys to change, such as `{"leds": {"color": "#ff0000"}}`. Objects merge, other values (arrays too) replace the old ones, and `null` puts a key back to its default, so `"hardware": {"fan_led": null}` means "detect from the HAT" again. Unknown keys and values of the wrong type are rejected with their paths, like invalid values. Agreed with the owner.
 - Writes are atomic: write a temporary file, then rename it.
 - Unknown keys are kept; invalid values are rejected with an error the UI can show.
 - JSON rather than TOML, because the file is mostly written by the service and comments would be lost on each save anyway.
@@ -193,6 +203,8 @@ The SunFounder repositories are GPL-2.0. picontrol uses them as documentation of
 **Status:** Proposed
 
 A ring buffer of about one hour of samples (temperature, fan level, RPM, CPU, RAM) at 1 s resolution, held in memory, for the charts in the UI. It is lost on restart. Longer history (SQLite or an export to Prometheus) can be added later if wanted.
+
+Not part of step 3 (agreed with the owner): the API sends only the current status for now. The 1 s sampler in `internal/web` (`hub.go`) is where the ring buffer would be filled.
 
 ## D12. Go libraries
 

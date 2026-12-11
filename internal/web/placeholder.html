@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>picontrol</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 52rem; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.4rem; margin-bottom: 0; }
+  h2 { font-size: 1.05rem; margin-top: 1.5rem; }
+  p.note { color: #666; margin-top: .25rem; }
+  pre { background: #f4f4f4; padding: .75rem; overflow: auto; font-size: 13px; border-radius: 4px; }
+  #state { font-weight: 600; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #161616; color: #ddd; }
+    pre { background: #222; }
+    p.note { color: #999; }
+  }
+</style>
+</head>
+<body>
+<h1>picontrol</h1>
+<p class="note">The web UI comes in a later step. This page shows what the API sends over its WebSocket. <span id="state">Connecting…</span></p>
+<h2>Status</h2>
+<pre id="status">–</pre>
+<h2>Config</h2>
+<pre id="config">–</pre>
+<script>
+  const state = document.getElementById("state");
+  function connect() {
+    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws`);
+    ws.onopen = () => { state.textContent = "Connected."; };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      const el = document.getElementById(m.type);
+      if (el) el.textContent = JSON.stringify(m[m.type], null, 2);
+    };
+    ws.onclose = () => { state.textContent = "Disconnected; retrying…"; setTimeout(connect, 2000); };
+  }
+  connect();
+</script>
+</body>
+</html>

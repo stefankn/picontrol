@@ -3,13 +3,8 @@ package control
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"maps"
-	"os"
-	"os/exec"
-	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/stefankn/picontrol/internal/config"
@@ -49,21 +44,18 @@ type Button struct {
 	// Open opens and grabs the event node.
 	Open func(path string) (InputDevice, error)
 	OLED ButtonOLED
-	// Power runs "poweroff" or "reboot", such as SystemPower.
-	Power func(ctx context.Context, action string) error
+	// Power runs the shutdown and reboot actions.
+	Power *Power
 	// RetryInterval is how often a device that couldn't be opened is
-	// tried again; PowerTimeout how long Power may take.
+	// tried again.
 	RetryInterval time.Duration
-	PowerTimeout  time.Duration
 	// DoubleClick and LongPress are the gesture timings (see Gestures).
 	DoubleClick time.Duration
 	LongPress   time.Duration
-
-	powering atomic.Bool // a Power call is running
 }
 
 // NewButton returns a Button on the real input device.
-func NewButton(display ButtonOLED, power func(ctx context.Context, action string) error) *Button {
+func NewButton(display ButtonOLED, power *Power) *Button {
 	return &Button{
 		Find: func(name string) (string, error) { return evdev.Find("/", name) },
 		Open: func(path string) (InputDevice, error) {
@@ -76,26 +68,9 @@ func NewButton(display ButtonOLED, power func(ctx context.Context, action string
 		OLED:          display,
 		Power:         power,
 		RetryInterval: 10 * time.Second,
-		PowerTimeout:  30 * time.Second,
 		DoubleClick:   250 * time.Millisecond,
 		LongPress:     2 * time.Second,
 	}
-}
-
-// SystemPower runs `systemctl poweroff` or `systemctl reboot`, which asks
-// systemd-logind; a service that isn't root needs a polkit rule for it.
-func SystemPower(ctx context.Context, action string) error {
-	if action != "poweroff" && action != "reboot" {
-		return fmt.Errorf("unknown power action %q", action)
-	}
-	out, err := exec.CommandContext(ctx, "systemctl", action).CombinedOutput()
-	if err != nil {
-		if msg := strings.TrimSpace(string(out)); msg != "" {
-			return fmt.Errorf("systemctl %s: %w: %s", action, err, msg)
-		}
-		return fmt.Errorf("systemctl %s: %w", action, err)
-	}
-	return nil
 }
 
 // Run reads the button until ctx is done, following the config in store.
@@ -265,34 +240,18 @@ func (r *buttonRunner) act(gesture string) {
 	case "show_shutdown_screen":
 		r.b.OLED.ShowShutdown()
 	case "shutdown":
-		r.b.power("poweroff")
+		r.power("poweroff")
 	case "reboot":
-		r.b.power("reboot")
+		r.power("reboot")
 	default:
 		slog.Warn("unknown power button action", "action", action)
 	}
 }
 
-// power runs Power in the background, one call at a time. It isn't tied
-// to Run's context: systemd stops picontrol while the shutdown goes on.
-func (b *Button) power(action string) {
-	if !b.powering.CompareAndSwap(false, true) {
-		slog.Info("a power action is already running", "action", action)
-		return
+func (r *buttonRunner) power(action string) {
+	if err := r.b.Power.Do(action); err != nil {
+		slog.Info("power button: "+action+" not started", "err", err)
 	}
-	go func() {
-		defer b.powering.Store(false)
-		ctx, cancel := context.WithTimeout(context.Background(), b.PowerTimeout)
-		defer cancel()
-		if err := b.Power(ctx, action); err != nil {
-			attrs := []any{"action", action, "err", err}
-			if os.Geteuid() != 0 {
-				attrs = append(attrs, "hint", "picontrol isn't root; it needs the polkit rule for logind's power-off and reboot (D7)")
-			}
-			slog.Error("power action failed", attrs...)
-			b.OLED.Wake() // take down the power off screen
-		}
-	}()
 }
 
 // wait returns the time until something is due: a gesture, or a retry.

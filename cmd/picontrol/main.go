@@ -25,6 +25,7 @@ import (
 	"github.com/stefankn/picontrol/internal/control"
 	"github.com/stefankn/picontrol/internal/hw/cpufan"
 	"github.com/stefankn/picontrol/internal/hw/hat"
+	"github.com/stefankn/picontrol/internal/web"
 )
 
 func main() {
@@ -54,19 +55,36 @@ func main() {
 	}))
 	slog.SetDefault(log)
 
-	if err := run(*configPath, *stateDir); err != nil {
+	err := run(*configPath, *stateDir)
+	switch {
+	case errors.Is(err, errRestart):
+		slog.Info("exiting for a restart; under systemd, picontrol starts again", "exit_status", restartExitStatus)
+		os.Exit(restartExitStatus)
+	case err != nil:
 		fmt.Fprintln(os.Stderr, "picontrol:", err)
 		os.Exit(1)
 	}
 }
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
+// errRestart is returned by run when a restart was asked for through the
+// API. picontrol then exits with restartExitStatus, which the systemd
+// unit's Restart= setting turns into a new start.
+var errRestart = errors.New("restart requested")
+
+const restartExitStatus = 3
 
 // defaultStateDir is where picontrol keeps state, such as the CPU fan trips
 // the kernel had at boot. The systemd unit's StateDirectory creates it.
 const defaultStateDir = "/var/lib/picontrol"
 
 func run(configPath, stateDir string) error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	ctx, restart := context.WithCancelCause(sigCtx)
+	defer restart(nil)
 
 	store, err := config.Load(configPath)
 	if err != nil {
@@ -74,6 +92,7 @@ func run(configPath, stateDir string) error {
 	}
 	cfg := store.Get()
 	slog.Info("config loaded",
+		"version", version,
 		"path", store.Path(),
 		"listen", cfg.Server.Listen,
 		"leds", cfg.LEDs.Enable,
@@ -91,20 +110,55 @@ func run(configPath, stateDir string) error {
 
 	// Drivers that must clean up before picontrol exits run in wg.
 	var wg sync.WaitGroup
-	wg.Go(func() { control.NewCaseFans(step, h.HasFanLED()).Run(ctx, store) })
+	caseFans := control.NewCaseFans(step, h.HasFanLED())
+	wg.Go(func() { caseFans.Run(ctx, store) })
 	wg.Go(func() { control.NewLEDs().Run(ctx, store) })
 	display := control.NewOLED(control.NewSampler("/", fan).Sample)
 	wg.Go(func() { display.Run(ctx, store) })
 	// The button's actions page the OLED and power off. Closing the device
 	// releases its grab, which hands the button back to systemd-logind.
-	wg.Go(func() { control.NewButton(display, control.SystemPower).Run(ctx, store) })
+	power := control.NewPower(display)
+	wg.Go(func() { control.NewButton(display, power).Run(ctx, store) })
 
-	// The other drivers and the web server are started here in later steps.
+	wg.Go(func() { newServer(store, h, fan, caseFans, power, func() { restart(errRestart) }).Run(ctx) })
 
 	<-ctx.Done()
 	slog.Info("shutting down")
 	wg.Wait()
+	if errors.Is(context.Cause(ctx), errRestart) {
+		return errRestart
+	}
 	return nil
+}
+
+// newServer builds the web server. Its status has its own Sampler, so its
+// CPU use is measured between its own samples, not the OLED's.
+func newServer(store *config.Store, h hat.Info, fan *cpufan.Fan, caseFans *control.CaseFans, power *control.Power, restart func()) *web.Server {
+	src := web.StatusSource{
+		Sample:   control.NewSampler("/", fan).Sample,
+		CaseFans: caseFans.On,
+	}
+	if fan != nil && fan.HasFan() {
+		src.FanStep, src.FanMaxStep = fan.Step, fan.MaxStep
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		slog.Warn("reading the hostname failed; the web UI only answers by IP address and localhost", "err", err)
+	}
+	return &web.Server{
+		Store:   store,
+		Status:  src,
+		Power:   power,
+		Restart: restart,
+		Info: web.Info{
+			Version:         version,
+			HAT:             h.PartNumber,
+			FanLED:          h.HasFanLED(),
+			VibrationSwitch: h.HasVibrationSwitch(),
+			Allowed:         web.AllowedValues(),
+		},
+		Hostname: hostname,
+	}
 }
 
 // logHardware logs what was found, once, at startup. It returns the HAT

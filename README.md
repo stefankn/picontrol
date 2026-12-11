@@ -105,12 +105,34 @@ internal/hw/        hardware drivers
 internal/control/   case fans, LED effects, OLED paging, button gestures and actions
 internal/oled/      the OLED pages: layout, icons, font
 internal/stats/     CPU, memory, IP and disk readings
-internal/web/       HTTP API, WebSocket, embedded UI (planned)
+internal/web/       HTTP API, WebSocket, a placeholder page until the UI exists
 web/                Svelte source (planned)
 docs/               research and design decisions
 ```
 
 The config file is `/etc/picontrol/config.json`. It has one section per part: `server`, `hardware`, `fan`, `leds`, `oled` and `button`. Keys missing from the file take their default values.
+
+### API
+
+picontrol serves its API on `server.listen` (default `:8080`). There is no login, so keep it on the home network (D6). Until the Svelte UI exists, `/` shows a placeholder page with the live status and config.
+
+| Route | Does |
+|---|---|
+| `GET /api/info` | version, HAT part number, and the values the config allows |
+| `GET /api/config` | the config |
+| `PATCH /api/config` | change it with a JSON merge patch; `null` restores a default. Invalid values give 400 with `{"errors": [{"path", "message"}]}` |
+| `GET /api/status` | temperature, CPU fan, case fans, CPU, memory, disks, IPs |
+| `POST /api/system/reboot`, `/poweroff` | reboot or shut down, showing "POWER OFF" on the OLED |
+| `POST /api/system/restart` | restart picontrol (it exits with status 3; systemd starts it again) |
+| `GET /api/ws` | WebSocket: the config, then the status every second and the config after each change |
+
+Requests that change something must be `Content-Type: application/json`, and requests must address the Pi by IP address, hostname or `<hostname>.local`:
+
+```sh
+curl http://pi.local:8080/api/status
+curl -X PATCH -H 'Content-Type: application/json' -d '{"leds": {"color": "#ff0000"}}' http://pi.local:8080/api/config
+curl -X POST -H 'Content-Type: application/json' http://pi.local:8080/api/system/restart
+```
 
 ### Background
 

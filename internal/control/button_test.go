@@ -97,12 +97,15 @@ func newButtonRig(t *testing.T, edit func(*config.Button)) *buttonRig {
 			return d, nil
 		},
 		OLED: r,
-		Power: func(ctx context.Context, action string) error {
-			r.record("power " + action)
-			return nil
+		Power: &Power{
+			Exec: func(ctx context.Context, action string) error {
+				r.record("power " + action)
+				return nil
+			},
+			OLED:    r,
+			Timeout: time.Second,
 		},
 		RetryInterval: 5 * time.Millisecond,
-		PowerTimeout:  time.Second,
 		DoubleClick:   30 * time.Millisecond,
 		LongPress:     100 * time.Millisecond,
 	}
@@ -178,8 +181,8 @@ func TestButtonGesturesRunActions(t *testing.T) {
 
 	r.key(d, evdev.Pressed)
 	r.waitCalls("next", "prev", "shutdown_screen")
-	r.key(d, evdev.Released)
-	r.waitCalls("next", "prev", "shutdown_screen", "power poweroff")
+	r.key(d, evdev.Released) // Power shows the screen again, which is harmless
+	r.waitCalls("next", "prev", "shutdown_screen", "shutdown_screen", "power poweroff")
 }
 
 func TestButtonActionMapping(t *testing.T) {
@@ -195,12 +198,12 @@ func TestButtonActionMapping(t *testing.T) {
 	time.Sleep(60 * time.Millisecond) // past the double click window
 	r.click(d)
 	r.click(d)
-	r.waitCalls("power reboot")
+	r.waitCalls("shutdown_screen", "power reboot")
 }
 
 func TestButtonPowerFailureWakesDisplay(t *testing.T) {
 	r := newButtonRig(t, nil)
-	r.b.Power = func(ctx context.Context, action string) error {
+	r.b.Power.Exec = func(ctx context.Context, action string) error {
 		r.record("power " + action)
 		return errors.New("access denied")
 	}
@@ -211,7 +214,7 @@ func TestButtonPowerFailureWakesDisplay(t *testing.T) {
 	r.key(d, evdev.Pressed)
 	r.waitCalls("shutdown_screen")
 	r.key(d, evdev.Released)
-	r.waitCalls("shutdown_screen", "power poweroff", "wake")
+	r.waitCalls("shutdown_screen", "shutdown_screen", "power poweroff", "wake")
 }
 
 func TestButtonGrabbedElsewhere(t *testing.T) {
