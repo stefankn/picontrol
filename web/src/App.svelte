@@ -32,6 +32,7 @@
     return () => window.removeEventListener('hashchange', onHash);
   });
 
+  const connection = $derived(live.connected ? 'live' : 'connecting');
   const ready = $derived(live.config !== null && live.info !== null);
   const restartText = {
     restart: 'picontrol is restarting…',
@@ -64,13 +65,13 @@
       </ul>
     </nav>
     <div class="navbar-end">
-      {#if live.connected}
-        <span class="badge badge-soft badge-success badge-sm">live</span>
-      {:else}
-        <span class="badge badge-soft badge-warning badge-sm">
-          <LoaderCircle class="size-3 animate-spin" /> connecting
+      <span role="status" class="flex items-center gap-2 text-sm" title={connection}>
+        <span class="inline-grid *:[grid-area:1/1]">
+          {#if !live.connected}<span class="status status-warning animate-ping"></span>{/if}
+          <span class="status {live.connected ? 'status-success' : 'status-warning'}"></span>
         </span>
-      {/if}
+        <span class="max-sm:sr-only">{connection}</span>
+      </span>
     </div>
   </header>
 
