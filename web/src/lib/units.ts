@@ -1,0 +1,35 @@
+/** Converts °C to the unit the config asks for. */
+export function toUnit(c: number, unit: string): number {
+  return unit === 'F' ? (c * 9) / 5 + 32 : c;
+}
+
+/** Converts a value in the config's unit back to °C. */
+export function fromUnit(v: number, unit: string): number {
+  return unit === 'F' ? ((v - 32) * 5) / 9 : v;
+}
+
+/** Formats a temperature in °C in the given unit, such as "48.3 °C". */
+export function temperature(c: number | null | undefined, unit: string, digits = 1): string {
+  if (c == null) return '–';
+  return `${toUnit(c, unit).toFixed(digits)} °${unit}`;
+}
+
+/** Rounds to a tenth, for values shown in an input. */
+export function tenth(v: number): number {
+  return Math.round(v * 10) / 10;
+}
+
+/** Formats bytes in binary units, such as "3.7 GiB". */
+export function bytes(n: number): string {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n.toFixed(i === 0 || n >= 100 ? 0 : 1)} ${units[i]}`;
+}
+
+export function percent(p: number | null | undefined): string {
+  return p == null ? '–' : `${p.toFixed(0)} %`;
+}

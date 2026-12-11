@@ -66,15 +66,20 @@ web/                Svelte source
 **Status:** Decided
 
 - Svelte 5 with Vite, built as a static single-page app. Plain Svelte rather than SvelteKit, since there is no server rendering and no routing beyond a few tabs.
-- The build output (`web/dist`) is included with `//go:embed` and served by the Go server.
-- The build is two steps: `npm run build` in `web/`, then `go build`. A Makefile runs both.
+- Styling with Tailwind CSS and daisyUI components. Icons from Lucide (https://lucide.dev/). Chosen by the owner.
+- The build output (`web/dist`) is included with `//go:embed` (package `web`, imported as `webui`) and served by the Go server. `web/dist/.gitkeep` is committed, so `go build`, `go vet` and `go test` work without Node; without a UI build the server shows its placeholder page. `index.html` is sent with `Cache-Control: no-cache`, and the hashed files under `assets/` as immutable.
+- The build is two steps: `npm run build` in `web/`, then `go build`. `make build` and `make build-pi` run both (`make go`/`go-pi` skip the UI); `make check` runs svelte-check.
+- Routing uses the URL hash (`#/fan`), so the file server needs no fallback to `index.html`.
+- The UI gets the config and status from the WebSocket, and the allowed values (styles, pages, gestures, actions) from `GET /api/info`, so it keeps no copy of them. Each screen edits a draft of the config and saves only what changed, as a merge patch; validation errors are shown at their field by path. The LEDs screen saves as you go (debounced by 200 ms), so the case LEDs show a change at once.
+- Development on the Mac, which can't reach the Pi: `make ui-dev` runs Vite with a mock backend (`web/mock/plugin.ts`, dev only), which keeps the config in memory, checks some of the values `validate.go` checks, and makes up a status once a second. Chosen by the owner.
 - Screens:
   - **Status:** live temperatures, CPU fan RPM and level, case fan state, CPU, RAM, disk, IPs.
   - **Fan:** a curve editor (levels with up and down thresholds), case fan mode, a manual override.
   - **LEDs:** on/off, colour, effect, speed, brightness, with a live preview.
   - **Display:** on/off, rotation, sleep timeout, which pages appear and in what order.
   - **System:** button mapping, restart service, reboot, shut down.
-- The Fan screen's manual override and the LEDs' live preview have no backend yet. They are left for the UI step, when it is clear what they need; the preview can probably run in the browser from the config alone. Agreed with the owner.
+- The LEDs' live preview runs in the browser: `web/src/lib/ledPreview.ts` is a port of `control.Frame` (`internal/control/leds.go`) and must be kept in step with it. It was checked against the Go code frame by frame.
+- The Fan screen's manual override is not in the first UI. It needs its own backend, and the mechanism has to be checked on the Pi first (see the open questions). Agreed with the owner.
 
 ## D5. picontrol controls the CPU fan
 
@@ -228,3 +233,4 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 - The project license (D10).
 - ~~Should custom OLED pages (free text, extra sensors) be part of the first version?~~ Decided with the owner: the first version has only SunFounder's four pages (`mix`, `performance`, `ips`, `disk`); custom pages come in a later step.
 - Should the curve editor offer a separate CPU fan curve, or is one shared level enough? D5 assumes one shared level: the case fans follow the kernel's fan step.
+- How should the Fan screen's manual override work, with the kernel controlling the fan (D5, option A)? Candidates: write the pwm-fan cooling device's `cur_state` (the `step_wise` governor may overwrite it at the next poll), or move the trip points for a while. Both need a check on the Pi, and an API route with a time limit, so a forgotten override can't leave the fan off.

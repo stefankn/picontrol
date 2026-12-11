@@ -81,6 +81,8 @@ func (e effect) frame(speed, count int, t time.Duration) int {
 
 // Frame returns the LED colours t after the effect started. LED i of the
 // result is the i-th LED in the chain.
+// The web UI's preview (web/src/lib/ledPreview.ts) is a port of it: change
+// both together.
 func Frame(c LEDsConfig, t time.Duration) []ws2812.RGB {
 	out := make([]ws2812.RGB, c.Count)
 	b := float64(c.Brightness) / 100

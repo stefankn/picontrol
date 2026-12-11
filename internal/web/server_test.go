@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -257,6 +258,58 @@ func TestPagesAndUnknownRoutes(t *testing.T) {
 	}
 	if code, body := r.do("GET", "/api/nothing", ""); code != 404 || !strings.Contains(body, `"error"`) {
 		t.Errorf("unknown API route: %d %s", code, body)
+	}
+}
+
+func TestUI(t *testing.T) {
+	store, err := config.Load(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{
+		Store: store,
+		Info:  Info{Version: "test"},
+		UI: fstest.MapFS{
+			"index.html":          {Data: []byte("<!doctype html><title>ui</title>")},
+			"assets/index-ab1.js": {Data: []byte("console.log(1)")},
+		},
+	}
+	h := s.Handler()
+	get := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Host = "localhost"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+
+	for path, want := range map[string]struct {
+		code  int
+		body  string
+		cache string
+	}{
+		"/":                    {200, "<title>ui</title>", "no-cache"},
+		"/assets/index-ab1.js": {200, "console.log(1)", "public, max-age=31536000, immutable"},
+		"/api/info":            {200, `"version":"test"`, "no-store"},
+		"/api/nothing":         {404, `"error"`, "no-store"},
+		"/missing.js":          {404, "", ""}, // http.Error drops Cache-Control
+	} {
+		w := get(path)
+		if w.Code != want.code || !strings.Contains(w.Body.String(), want.body) {
+			t.Errorf("GET %s: %d %q, want %d with %q", path, w.Code, w.Body.String(), want.code, want.body)
+		}
+		if got := w.Header().Get("Cache-Control"); got != want.cache {
+			t.Errorf("GET %s: Cache-Control %q, want %q", path, got, want.cache)
+		}
+	}
+
+	req := httptest.NewRequest("POST", "/index.html", strings.NewReader("{}"))
+	req.Host = "localhost"
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST /index.html: %d, want 405", w.Code)
 	}
 }
 

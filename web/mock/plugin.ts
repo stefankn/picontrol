@@ -1,0 +1,207 @@
+// A stand-in for picontrol's API, for `npm run dev` on a machine without the
+// Pi. It keeps the config in memory, checks a few values the way
+// internal/config/validate.go does, and makes up a status once a second.
+// It is not part of the build.
+
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Plugin } from 'vite';
+import { WebSocketServer, type WebSocket } from 'ws';
+
+type Obj = { [k: string]: unknown };
+
+// Copied from internal/config/defaults.go.
+function defaults(): Obj {
+  return {
+    temperature_unit: 'C',
+    server: { listen: ':8080' },
+    hardware: { gpio_chip_label: 'pinctrl-rp1', fan_led: null, fan_led_pin: 5, vibration_switch: null, vibration_pin: 26 },
+    fan: { trips_c: [50, 60, 67.5, 75], case_fan_mode: 0, case_fan_pin: 6 },
+    leds: {
+      enable: true,
+      color: '#0a1aff',
+      brightness: 50,
+      style: 'breathing',
+      speed: 50,
+      count: 4,
+      positions: [],
+      spi_device: '/dev/spidev0.0',
+    },
+    oled: {
+      enable: true,
+      rotation: 0,
+      sleep_timeout_s: 10,
+      scroll_interval_s: 3,
+      pages: ['mix', 'performance', 'ips', 'disk'],
+      i2c_bus: 1,
+      address: 0x3c,
+    },
+    button: {
+      enable: true,
+      device_name: 'pwr_button',
+      actions: {
+        click: 'oled_next',
+        double_click: 'oled_prev',
+        long_press: 'show_shutdown_screen',
+        long_press_released: 'shutdown',
+      },
+    },
+  };
+}
+
+const allowed = {
+  temperature_units: ['C', 'F'],
+  led_styles: ['solid', 'breathing', 'flow', 'flow_reverse', 'rainbow', 'rainbow_reverse', 'hue_cycle'],
+  oled_rotations: [0, 180],
+  oled_pages: ['mix', 'performance', 'ips', 'disk'],
+  button_gestures: ['click', 'double_click', 'long_press', 'long_press_released'],
+  button_actions: ['none', 'oled_next', 'oled_prev', 'show_shutdown_screen', 'shutdown', 'reboot'],
+};
+
+const info = { version: 'mock', hat: '0306V10', fan_led: false, vibration_switch: false, allowed };
+
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+// RFC 7396, with null putting the default back, as config.Store.Patch does.
+function merge(target: Obj, patch: Obj, dflt: Obj): Obj {
+  const out: Obj = { ...target };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) out[k] = structuredClone(dflt[k]);
+    else if (isObj(v) && isObj(out[k])) out[k] = merge(out[k] as Obj, v, (dflt[k] as Obj) ?? {});
+    else out[k] = v;
+  }
+  return out;
+}
+
+// Some of internal/config/validate.go: enough to see errors in the UI.
+function validate(c: any): { path: string; message: string }[] {
+  const errs: { path: string; message: string }[] = [];
+  const add = (path: string, message: string) => errs.push({ path, message });
+  const range = (path: string, n: number, lo: number, hi: number) => {
+    if (!Number.isInteger(n) || n < lo || n > hi) add(path, `must be between ${lo} and ${hi}`);
+  };
+  if (!allowed.temperature_units.includes(c.temperature_unit)) add('temperature_unit', 'must be one of C, F');
+  c.fan.trips_c.forEach((t: number, i: number) => {
+    const path = `fan.trips_c[${i}]`;
+    if (typeof t !== 'number' || t < 30 || t > 90) add(path, 'must be between 30 and 90 °C');
+    else if (i > 0 && t <= c.fan.trips_c[i - 1]) add(path, 'must be higher than the previous trip');
+  });
+  range('fan.case_fan_mode', c.fan.case_fan_mode, 0, 4);
+  if (!/^#[0-9a-fA-F]{6}$/.test(c.leds.color)) add('leds.color', 'must be #rrggbb');
+  range('leds.brightness', c.leds.brightness, 0, 100);
+  range('leds.speed', c.leds.speed, 0, 100);
+  if (!allowed.led_styles.includes(c.leds.style)) add('leds.style', 'must be one of ' + allowed.led_styles.join(', '));
+  if (!allowed.oled_rotations.includes(c.oled.rotation)) add('oled.rotation', 'must be 0 or 180');
+  range('oled.sleep_timeout_s', c.oled.sleep_timeout_s, 0, 3600);
+  if (!(c.oled.scroll_interval_s >= 1)) add('oled.scroll_interval_s', 'must be at least 1');
+  if (!c.oled.pages.length) add('oled.pages', 'must list at least one page');
+  for (const [g, a] of Object.entries(c.button.actions)) {
+    if (!allowed.button_actions.includes(a as string)) add('button.actions.' + g, 'must be one of ' + allowed.button_actions.join(', '));
+  }
+  return errs;
+}
+
+export function mockBackend(): Plugin {
+  let config = defaults();
+  let temp = 48;
+  let cpu = 10;
+  let down = 0; // ms timestamp until which the mock pretends to be restarting
+  const clients = new Set<WebSocket>();
+
+  const send = (ws: WebSocket, m: Obj) => ws.send(JSON.stringify(m));
+  const broadcast = (m: Obj) => clients.forEach((ws) => send(ws, m));
+
+  function status(): Obj {
+    temp = Math.min(85, Math.max(38, temp + (Math.random() - 0.5) * 1.5));
+    cpu = Math.min(100, Math.max(1, cpu + (Math.random() - 0.5) * 8));
+    const trips = (config.fan as any).trips_c as number[];
+    const step = trips.filter((t) => temp >= t).length;
+    const mem = 8 * 2 ** 30;
+    const used = mem * (0.22 + Math.random() * 0.02);
+    return {
+      time: new Date().toISOString(),
+      temperature_c: Math.round(temp * 20) / 20,
+      cpu_fan: { present: true, step, max_step: 4, rpm: [0, 2100, 3400, 4600, 5900][step] + Math.round(Math.random() * 60) },
+      case_fans: { on: step >= (config.fan as any).case_fan_mode },
+      cpu_percent: cpu,
+      memory: { total: mem, used, percent: (used / mem) * 100 },
+      disks: [
+        { name: 'nvme0n1', kind: 'nvme', root: true, total: 500e9, used: 61e9, percent: 12.2 },
+        { name: 'sda', kind: 'usb', root: false, total: 64e9, used: 40e9, percent: 62.5 },
+      ],
+      ips: [
+        { interface: 'eth0', addr: '192.168.1.42', wifi: false },
+        { interface: 'wlan0', addr: '192.168.1.43', wifi: true },
+      ],
+    };
+  }
+
+  function json(res: ServerResponse, code: number, body: unknown) {
+    res.statusCode = code;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(body));
+  }
+
+  async function body(req: IncomingMessage): Promise<string> {
+    let s = '';
+    for await (const chunk of req) s += chunk;
+    return s;
+  }
+
+  return {
+    name: 'picontrol-mock',
+    configureServer(server) {
+      const wss = new WebSocketServer({ noServer: true });
+      server.httpServer?.on('upgrade', (req, socket, head) => {
+        if (!req.url?.endsWith('/api/ws')) return; // Vite's own HMR socket
+        if (Date.now() < down) return void socket.destroy();
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          clients.add(ws);
+          ws.on('close', () => clients.delete(ws));
+          send(ws, { type: 'config', config });
+          send(ws, { type: 'status', status: status() });
+        });
+      });
+      const timer = setInterval(() => {
+        if (clients.size) broadcast({ type: 'status', status: status() });
+      }, 1000);
+      server.httpServer?.on('close', () => clearInterval(timer));
+
+      server.middlewares.use('/api', async (req, res) => {
+        const path = req.url?.split('?')[0] ?? '';
+        if (Date.now() < down) return json(res, 503, { error: 'restarting' });
+        if (req.method === 'GET' && path === '/info') return json(res, 200, info);
+        if (req.method === 'GET' && path === '/config') return json(res, 200, config);
+        if (req.method === 'GET' && path === '/status') return json(res, 200, status());
+        if (req.method === 'PATCH' && path === '/config') {
+          let patch: unknown;
+          try {
+            patch = JSON.parse(await body(req));
+          } catch {
+            return json(res, 400, { error: 'the patch is not valid JSON' });
+          }
+          if (!isObj(patch)) return json(res, 400, { error: 'the patch must be a JSON object' });
+          const next = merge(config, patch, defaults());
+          const errors = validate(next);
+          if (errors.length) return json(res, 400, { error: 'invalid config', errors });
+          config = next;
+          broadcast({ type: 'config', config });
+          return json(res, 200, config);
+        }
+        const m = path.match(/^\/system\/(\w+)$/);
+        if (req.method === 'POST' && m) {
+          if (!['poweroff', 'reboot', 'restart'].includes(m[1])) {
+            return json(res, 404, { error: `unknown system action ${m[1]}; use poweroff, reboot or restart` });
+          }
+          // Pretend to go away: restart 3 s, reboot 15 s, power off 60 s.
+          const ms = { restart: 3000, reboot: 15000, poweroff: 60000 }[m[1]]!;
+          setTimeout(() => {
+            down = Date.now() + ms;
+            clients.forEach((ws) => ws.terminate());
+          }, 300);
+          return json(res, 202, { status: m[1] === 'restart' ? 'restarting' : m[1] + ' started' });
+        }
+        json(res, 404, { error: `no such API route: ${req.method} /api${path}` });
+      });
+    },
+  };
+}

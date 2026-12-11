@@ -1,0 +1,93 @@
+<script lang="ts">
+  import { onMount, type Component } from 'svelte';
+  import { Activity, Fan, Lightbulb, Monitor, Settings, LoaderCircle } from '@lucide/svelte';
+  import { live } from './lib/live.svelte';
+  import StatusPage from './routes/Status.svelte';
+  import FanPage from './routes/Fan.svelte';
+  import LEDsPage from './routes/LEDs.svelte';
+  import DisplayPage from './routes/Display.svelte';
+  import SystemPage from './routes/System.svelte';
+
+  type Tab = { id: string; label: string; icon: typeof Fan; page: Component };
+  const tabs: Tab[] = [
+    { id: 'status', label: 'Status', icon: Activity, page: StatusPage },
+    { id: 'fan', label: 'Fan', icon: Fan, page: FanPage },
+    { id: 'leds', label: 'LEDs', icon: Lightbulb, page: LEDsPage },
+    { id: 'display', label: 'Display', icon: Monitor, page: DisplayPage },
+    { id: 'system', label: 'System', icon: Settings, page: SystemPage },
+  ];
+
+  // Hash routing (#/fan), so the Go file server needs no SPA fallback.
+  function fromHash(): Tab {
+    const id = location.hash.replace(/^#\/?/, '');
+    return tabs.find((t) => t.id === id) ?? tabs[0];
+  }
+  let current = $state(fromHash());
+
+  onMount(() => {
+    live.start();
+    const onHash = () => (current = fromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  });
+
+  const ready = $derived(live.config !== null && live.info !== null);
+  const restartText = {
+    restart: 'picontrol is restarting…',
+    reboot: 'The Pi is rebooting…',
+    poweroff: 'The Pi is shutting down. It can be switched on again with the power button.',
+  };
+</script>
+
+<div class="min-h-screen bg-base-200 pb-20 sm:pb-6">
+  <header class="navbar bg-base-100 shadow-sm px-4">
+    <div class="flex-1 flex items-baseline gap-2">
+      <span class="text-lg font-semibold">picontrol</span>
+      {#if live.info}<span class="text-xs opacity-60">{live.info.version}</span>{/if}
+    </div>
+    <div class="flex-none">
+      {#if live.connected}
+        <span class="badge badge-soft badge-success badge-sm">live</span>
+      {:else}
+        <span class="badge badge-soft badge-warning badge-sm">
+          <LoaderCircle class="size-3 animate-spin" /> connecting
+        </span>
+      {/if}
+    </div>
+  </header>
+
+  <nav class="hidden sm:flex justify-center pt-4">
+    <div role="tablist" class="tabs tabs-box">
+      {#each tabs as t (t.id)}
+        <a role="tab" href="#/{t.id}" class="tab gap-2" class:tab-active={current.id === t.id}>
+          <t.icon class="size-4" />{t.label}
+        </a>
+      {/each}
+    </div>
+  </nav>
+
+  <main class="mx-auto max-w-4xl p-4">
+    {#if live.expectingRestart && !live.connected}
+      <div role="alert" class="alert alert-info mb-4">
+        <LoaderCircle class="size-5 animate-spin" />
+        <span>{restartText[live.expectingRestart]}</span>
+      </div>
+    {/if}
+    {#if ready}
+      {#key current.id}
+        <current.page />
+      {/key}
+    {:else}
+      <div class="flex justify-center py-24"><span class="loading loading-spinner loading-lg"></span></div>
+    {/if}
+  </main>
+
+  <nav class="dock sm:hidden">
+    {#each tabs as t (t.id)}
+      <a href="#/{t.id}" class:dock-active={current.id === t.id}>
+        <t.icon class="size-5" />
+        <span class="dock-label">{t.label}</span>
+      </a>
+    {/each}
+  </nav>
+</div>

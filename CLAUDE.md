@@ -22,7 +22,7 @@ Decided items are settled with the owner; don't reopen them without a new reason
      - 2e. ~~OLED~~ Done: `internal/hw/ssd1306` (raw i2c-dev), `internal/stats` (CPU, memory, IPs, disks), `internal/oled` (the four pages, own icons, Go font, golden ASCII tests: `go test ./internal/oled -update` rewrites them), `internal/control/oled.go` (paging, sleep and wake through `Next`/`Prev`/`Wake`), OLED line in `probe`. Verified on the owner's Pi (see research.md).
      - 2f. ~~Power button~~ Done: `internal/hw/evdev` (raw evdev, exclusive grab), `internal/control/gestures.go` (click, double click, long press), `internal/control/button.go` (actions: OLED paging, the "POWER OFF" screen, `systemctl poweroff/reboot`), button line in `probe`. Verified on the owner's Pi (see research.md).
   3. ~~HTTP API and WebSocket (D6)~~ Done, verified on the owner's Pi (see research.md; it runs on `:8081` there, since 8080 is taken): `config.Store.Patch` (JSON merge patch), `internal/control/power.go` (shared by the button and the API), `internal/web` (routes, D6 guard with a Host check, status hub, WebSocket, placeholder page), restart via exit status 3, `main.version` from `git describe`. History (D11), the manual fan override and the LED preview are left for later.
-  4. Svelte UI (D4).
+  4. Svelte UI (D4). Built, still to be checked on the owner's Pi: `web/` (Svelte 5, Tailwind CSS, daisyUI, Lucide), the five screens, the LED preview in the browser, the embed in package `web` (`webui.FS()`), and Make targets `ui`, `ui-dev` (Vite with the mock backend in `web/mock`) and `check`. The Fan manual override is deferred to its own step (see the open questions in decisions.md).
   5. systemd unit, udev/polkit rules, install script (D7, D9).
 - The owner keeps `pironman5` disabled while developing (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6, which disturbs picontrol's tests.
 
@@ -35,7 +35,8 @@ Development happens on a Mac; this machine can't reach the Pi. To check somethin
 ## Build constraints
 
 - Cross-compile for the Pi: `GOOS=linux GOARCH=arm64 CGO_ENABLED=0`. Pure Go libraries only (D3, D12).
-- The Svelte build (`web/dist`) is embedded with `//go:embed` (D4).
+- The Svelte build (`web/dist`) is embedded with `//go:embed` (D4). `make build-pi` builds the UI first; it needs Node and npm.
+- `web/src/lib/ledPreview.ts` ports `control.Frame`: change both together.
 - Don't copy code from the SunFounder repositories: they are GPL-2.0 and picontrol's license is still open (D10). Use them only to learn how the hardware behaves.
 
 ## SunFounder sources

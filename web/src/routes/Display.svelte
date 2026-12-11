@@ -1,0 +1,130 @@
+<script lang="ts">
+  import { ChevronUp, ChevronDown } from '@lucide/svelte';
+  import { ConfigForm } from '../lib/form.svelte';
+  import { live } from '../lib/live.svelte';
+  import SaveBar from '../lib/SaveBar.svelte';
+
+  const form = new ConfigForm();
+  const oled = $derived(form.draft.oled);
+
+  const pageNames: Record<string, [string, string]> = {
+    mix: ['Overview', 'An IP address, CPU use and temperature, memory'],
+    performance: ['Performance', 'CPU use, temperature, memory and fan speed'],
+    ips: ['Network', 'The IP addresses, three at a time'],
+    disk: ['Disks', 'The use of each disk, three at a time'],
+  };
+
+  // The shown pages in their order, then the hidden ones.
+  const rows = $derived([
+    ...oled.pages.map((p) => ({ id: p, shown: true })),
+    ...live.info!.allowed.oled_pages.filter((p) => !oled.pages.includes(p)).map((p) => ({ id: p, shown: false })),
+  ]);
+
+  function toggle(id: string, shown: boolean) {
+    const pages = form.draft.oled.pages;
+    form.draft.oled.pages = shown ? [...pages, id] : pages.filter((p) => p !== id);
+  }
+
+  function move(i: number, by: number) {
+    const pages = [...form.draft.oled.pages];
+    [pages[i], pages[i + by]] = [pages[i + by], pages[i]];
+    form.draft.oled.pages = pages;
+  }
+
+  const err = (k: string) => form.fieldError('oled.' + k);
+</script>
+
+<div class="flex flex-col gap-4">
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body p-4">
+      <div class="flex items-center justify-between">
+        <h2 class="card-title text-base">OLED display</h2>
+        <label class="label gap-2">
+          <input type="checkbox" class="toggle toggle-primary" bind:checked={form.draft.oled.enable} />
+          {oled.enable ? 'On' : 'Off'}
+        </label>
+      </div>
+
+      <div class="grid sm:grid-cols-3 gap-x-6">
+        <fieldset class="fieldset" disabled={!oled.enable}>
+          <legend class="fieldset-legend">Rotation</legend>
+          <select class="select w-full" bind:value={form.draft.oled.rotation}>
+            {#each live.info!.allowed.oled_rotations as r}
+              <option value={r}>{r === 0 ? 'Normal' : `Turned ${r}°`}</option>
+            {/each}
+          </select>
+          {#if err('rotation')}<p class="label text-error">{err('rotation')}</p>{/if}
+        </fieldset>
+
+        <fieldset class="fieldset" disabled={!oled.enable}>
+          <legend class="fieldset-legend">Sleep after</legend>
+          <label class="input w-full" class:input-error={err('sleep_timeout_s')}>
+            <input type="number" min="0" max="3600" bind:value={form.draft.oled.sleep_timeout_s} />
+            <span class="opacity-60">s</span>
+          </label>
+          <p class="label whitespace-normal">
+            {#if err('sleep_timeout_s')}<span class="text-error">{err('sleep_timeout_s')}</span>
+            {:else}0 keeps the display on. The power button wakes it.{/if}
+          </p>
+        </fieldset>
+
+        <fieldset class="fieldset" disabled={!oled.enable}>
+          <legend class="fieldset-legend">Scroll every</legend>
+          <label class="input w-full" class:input-error={err('scroll_interval_s')}>
+            <input type="number" min="1" bind:value={form.draft.oled.scroll_interval_s} />
+            <span class="opacity-60">s</span>
+          </label>
+          <p class="label whitespace-normal">
+            {#if err('scroll_interval_s')}<span class="text-error">{err('scroll_interval_s')}</span>
+            {:else}How long each group of IPs or disks is shown.{/if}
+          </p>
+        </fieldset>
+      </div>
+    </div>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body p-4">
+      <h2 class="card-title text-base">Pages</h2>
+      <p class="text-sm opacity-70">The display shows the ticked pages in this order. The button actions on the System tab move between them.</p>
+      <ul class="list">
+        {#each rows as row, i (row.id)}
+          <li class="list-row items-center py-2" class:opacity-50={!row.shown}>
+            <input
+              type="checkbox"
+              class="checkbox checkbox-primary"
+              checked={row.shown}
+              disabled={row.shown && oled.pages.length === 1}
+              onchange={(e) => toggle(row.id, e.currentTarget.checked)}
+              aria-label="Show {pageNames[row.id]?.[0] ?? row.id}"
+            />
+            <div>
+              <div>{pageNames[row.id]?.[0] ?? row.id}</div>
+              <div class="text-xs opacity-60">{pageNames[row.id]?.[1] ?? ''}</div>
+            </div>
+            {#if row.shown}
+              <div class="flex">
+                <button class="btn btn-ghost btn-square btn-sm" aria-label="Move up" disabled={i === 0} onclick={() => move(i, -1)}>
+                  <ChevronUp class="size-4" />
+                </button>
+                <button
+                  class="btn btn-ghost btn-square btn-sm"
+                  aria-label="Move down"
+                  disabled={i === oled.pages.length - 1}
+                  onclick={() => move(i, 1)}
+                >
+                  <ChevronDown class="size-4" />
+                </button>
+              </div>
+            {:else}
+              <div></div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+      {#if err('pages')}<p class="text-error text-sm">{err('pages')}</p>{/if}
+    </div>
+  </div>
+
+  <SaveBar {form} />
+</div>
