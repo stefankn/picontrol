@@ -90,6 +90,12 @@
         <dt class="opacity-70">HAT</dt><dd class="font-mono">{info.hat || 'not found'}</dd>
         <dt class="opacity-70">Fan LED</dt><dd>{yesNo(info.fan_led)}</dd>
         <dt class="opacity-70">Vibration switch</dt><dd>{yesNo(info.vibration_switch)}</dd>
+        <dt class="opacity-70">Project</dt>
+        <dd>
+          <a class="link link-primary" href="https://github.com/stefankn/picontrol" target="_blank" rel="noopener noreferrer">
+            github.com/stefankn/picontrol
+          </a>
+        </dd>
       </dl>
     </div>
   </div>
