@@ -11,9 +11,8 @@ const (
 	// SPIHz is the SPI clock: 8 SPI bits per WS2812 bit at 800 kHz.
 	SPIHz = 6_400_000
 	// resetBytes of zeros make a 300 µs latch at SPIHz. neopixel_spi uses
-	// 80 µs, but newer WS2812B chips need at least 280 µs; with 80 µs the
-	// owner's LEDs read every other frame wrong. They go before the data
-	// too, in case MOSI rests high.
+	// 80 µs, but the WS2812B datasheet asks for at least 280 µs. They go
+	// before the data too, in case MOSI rests high.
 	resetBytes = 240
 
 	bit0 = 0b11000000 // about 312 ns high
