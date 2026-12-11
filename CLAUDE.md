@@ -29,7 +29,7 @@ Decided items are settled with the owner; don't reopen them without a new reason
      - the files in the tarball through `just dist`, and `just lint-sh` (shellcheck, also in CI).
      - No udev rules are needed (research.md), and there is no import of the SunFounder settings (D8).
      - Also checked on the Mac: shellcheck; `systemd-analyze verify` and `systemd-sysusers` in a Debian 12 container (systemd 252, as on the Pi); the polkit rule's logic.
-- Later: history (D11), the Fan manual override, the license (D10), an Update button in the web UI (D14, "Later").
+- Later: history (D11), the Fan manual override, an Update button in the web UI (D14, "Later").
 - Done outside the numbered steps: the OpenAPI spec, Swagger UI at `/api-docs.html` and the generated TS types (D15; verified on the Pi in `v0.4.0`), releases through GitHub Actions (D13), `picontrol version`, `picontrol update` (D14: `internal/update`, `cmd/picontrol/update.go`; the update from `v0.3.0` to `v0.4.0` verified on the Pi, the rollback not yet seen), the "new version available" notice in the web UI (D14: `update.Checker`, `GET /api/update`, config key `updates.check`; not yet seen on the Pi). `v0.1.0` was released and verified on the owner's Pi (see research.md).
 - The owner keeps `pironman5` disabled while developing (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6, which disturbs picontrol's tests.
 
@@ -47,7 +47,7 @@ Development happens on a Mac; this machine can't reach the Pi. To check somethin
 - `web/src/lib/ledPreview.ts` ports `control.Frame`: change both together.
 - `internal/web/openapi.yaml` describes the API (D15): change it with the handlers in `internal/web` and the types they send, then run `just gen-types` and commit `web/src/lib/api.gen.ts`. The tests in `internal/web` check routes and answers against it.
 - Before changing the web UI, read https://daisyui.com/llms.txt (daisyUI 5) and follow its rules.
-- Don't copy code from the SunFounder repositories: they are GPL-2.0 and picontrol's license is still open (D10). Use them only to learn how the hardware behaves.
+- Don't copy code from the SunFounder repositories: they are GPL-2.0 and picontrol is MIT (D10). Use them only to learn how the hardware behaves.
 
 ## Releases (D13)
 

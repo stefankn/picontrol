@@ -17,7 +17,7 @@ The choices made for picontrol, our replacement for SunFounder's Pironman 5 soft
 | D7 | Run as a dedicated user, not root | Decided |
 | D8 | One JSON config file, applied live | Proposed |
 | D9 | Replace the SunFounder service, don't run beside it | Decided |
-| D10 | Clean implementation, no copied GPL code | Proposed |
+| D10 | Clean implementation, no copied GPL code; MIT license | Decided |
 | D11 | Short in-memory history, no InfluxDB | Proposed |
 | D12 | Go libraries | Proposed |
 | D13 | Releases built by GitHub Actions from `v*` tags | Decided |
@@ -205,9 +205,11 @@ Running `install.sh` again updates picontrol and keeps its config. `uninstall.sh
 
 ## D10. Clean implementation, no copied GPL code
 
-**Status:** Proposed. The project license is still open.
+**Status:** Decided. picontrol is MIT-licensed (`LICENSE`, copyright "stefankn"), chosen by the owner.
 
-The SunFounder repositories are GPL-2.0. picontrol uses them as documentation of hardware behaviour (addresses, pins, timings, sysfs paths) but does not copy their code, so the project can pick its own license. If we later choose to port code directly, the project must become GPL-2.0-compatible.
+The SunFounder repositories are GPL-2.0. picontrol uses them as documentation of hardware behaviour (addresses, pins, timings, sysfs paths) but does not copy their code, so it can be MIT-licensed. Porting their code directly would make picontrol GPL, so it stays out.
+
+Why MIT: its "as is", no-liability clause covers the README's disclaimer, it adds no obligations beyond those of the dependencies, and it is what a small hobby tool is expected to use. Everything picontrol builds in is already under a permissive license: the Go modules (MIT, ISC, BSD), the Go font (BSD-style), and Svelte, Tailwind CSS, daisyUI, Lucide and Swagger UI in the web UI (MIT, ISC, Apache-2.0).
 
 ## D11. Short in-memory history, no InfluxDB
 
@@ -283,7 +285,7 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 
 ## Open questions
 
-- The project license (D10).
+- ~~The project license (D10).~~ Decided with the owner: MIT.
 - ~~Should custom OLED pages (free text, extra sensors) be part of the first version?~~ Decided with the owner: the first version has only SunFounder's four pages (`mix`, `performance`, `ips`, `disk`); custom pages come in a later step.
 - Should the curve editor offer a separate CPU fan curve, or is one shared level enough? D5 assumes one shared level: the case fans follow the kernel's fan step.
 - How should the Fan screen's manual override work, with the kernel controlling the fan (D5, option A)? Candidates: write the pwm-fan cooling device's `cur_state` (the `step_wise` governor may overwrite it at the next poll), or move the trip points for a while. Both need a check on the Pi, and an API route with a time limit, so a forgotten override can't leave the fan off.

@@ -17,11 +17,9 @@
 
 picontrol drives the hardware of the [Pironman 5](https://www.sunfounder.com/products/pironman-5) case: the OLED display, the RGB LEDs, the case fans, the CPU fan curve and the power button. It is one Go binary with an embedded web UI. There is no Python, no virtualenv and no database to install.
 
-> **Status: usable.** All the parts work and have been tested on a Pironman 5 (`0306V10`): the CPU fan curve, the case fans, the LEDs, the OLED, the power button, the HTTP API and the web UI. The installer is new and still being tested on the Pi. It replaces the SunFounder service, which stays installed but is disabled.
-
 This is an unofficial project. It isn't affiliated with or endorsed by SunFounder.
 
-## Goals
+## Features
 
 - **One binary.** A statically linked `linux/arm64` executable, a systemd unit and a JSON config file.
 - **Your fan curve.** Set the four CPU fan temperatures yourself. picontrol writes them to the kernel's thermal trip points, so the kernel keeps controlling the fan even if picontrol stops. The case fans follow the same steps.
@@ -54,7 +52,7 @@ The Pironman 5 Max, Mini, Pro Max, UPS and NAS models are not supported yet. Pin
 On the Pi, download the latest [release](https://github.com/stefankn/picontrol/releases), check it and run the installer:
 
 ```sh
-v=0.2.0   # the latest release; the installer is in 0.2.0 and later
+v=0.4.0   # the latest release
 curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/picontrol_${v}_linux_arm64.tar.gz
 curl -LO https://github.com/stefankn/picontrol/releases/download/v$v/SHA256SUMS
 sha256sum -c SHA256SUMS
@@ -81,9 +79,7 @@ picontrol update -check     # is a newer release out?
 sudo picontrol update       # install it
 ```
 
-`picontrol update` looks up the latest release on GitHub, downloads it with its `SHA256SUMS`, checks the checksum and runs the release's own `install.sh`, so a new unit file or polkit rule comes along too. It keeps the config. The binary it replaces stays in `/usr/local/bin/picontrol.previous`; if `install.sh` fails, for example because picontrol doesn't stay up, it puts that binary back and restarts it. To install a particular release, also to go back to an earlier one: `sudo picontrol update -version v0.2.0`.
-
-Releases before `update` came in (0.2.0 and earlier) don't have the command: update those once by hand, by running `install.sh` from a newer release.
+`picontrol update` looks up the latest release on GitHub, downloads it with its `SHA256SUMS`, checks the checksum and runs the release's own `install.sh`, so a new unit file or polkit rule comes along too. It keeps the config. The binary it replaces stays in `/usr/local/bin/picontrol.previous`; if `install.sh` fails, for example because picontrol doesn't stay up, it puts that binary back and restarts it. To install a particular release, also to go back to an earlier one: `sudo picontrol update -version v0.3.0`.
 
 **Uninstall:** `sudo ./uninstall.sh`. It stops picontrol, puts the kernel's fan trip points back and removes what `install.sh` installed. It keeps the config, the state, the user and the `config.txt` lines, and prints how to remove them. To bring the SunFounder service back, run `sudo systemctl enable --now pironman5`.
 
@@ -203,6 +199,10 @@ curl -X POST -H 'Content-Type: application/json' http://pi.local:8081/api/system
 
 picontrol is a clean implementation. The SunFounder repositories (GPL-2.0) were used to learn how the hardware behaves; no code was copied from them.
 
+## Disclaimer
+
+picontrol is provided "as is", without warranty of any kind. You use it at your own risk. It changes how the hardware behaves: it sets the CPU fan curve in the kernel's thermal trip points, switches the case fans, and can power off or reboot the Pi. A wrong setting or a bug can let the Pi run hot, shut it down unexpectedly or lose unsaved data. The author is not responsible for any damage to your hardware, loss of data or other harm that comes from using it.
+
 ## License
 
-Not chosen yet.
+[MIT](LICENSE).

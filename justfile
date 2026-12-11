@@ -19,7 +19,7 @@ dist: build-pi
     set -euo pipefail
     name="picontrol_{{trim_start_match(version, "v")}}_linux_arm64"
     rm -rf dist && mkdir -p "dist/$name"
-    cp {{bin}} README.md deploy/install.sh deploy/uninstall.sh "dist/$name/"
+    cp {{bin}} README.md LICENSE deploy/install.sh deploy/uninstall.sh "dist/$name/"
     mkdir "dist/$name/deploy"
     cp deploy/picontrol.service deploy/picontrol.sysusers deploy/50-picontrol.rules "dist/$name/deploy/"
     # Owned by root in the archive, so `sudo tar x` doesn't keep the builder's IDs.
