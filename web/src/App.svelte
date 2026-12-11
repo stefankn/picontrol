@@ -48,7 +48,7 @@
       {#if live.info}<span class="text-xs opacity-60">{live.info.version}</span>{/if}
     </div>
     <nav class="navbar-center hidden sm:flex">
-      <ul class="menu menu-horizontal gap-1">
+      <ul class="menu menu-horizontal gap-1 [--menu-active-bg:var(--color-primary)] [--menu-active-fg:var(--color-primary-content)]">
         {#each tabs as t (t.id)}
           <li>
             <a
@@ -92,7 +92,7 @@
 
   <nav class="dock sm:hidden">
     {#each tabs as t (t.id)}
-      <a href="#/{t.id}" class:dock-active={current.id === t.id} aria-current={current.id === t.id ? 'page' : undefined}>
+      <a href="#/{t.id}" class:dock-active={current.id === t.id} class:text-primary={current.id === t.id} aria-current={current.id === t.id ? 'page' : undefined}>
         <t.icon class="size-5" />
         <span class="dock-label">{t.label}</span>
       </a>
