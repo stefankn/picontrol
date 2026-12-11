@@ -45,7 +45,7 @@
       <div class="stat-figure"><Cpu class="size-8" /></div>
       <div class="stat-title">CPU</div>
       <div class="stat-value tabular-nums">{percent(s.cpu_percent)}</div>
-      <div class="stat-desc"><progress class="progress progress-primary" value={s.cpu_percent ?? 0} max="100"></progress></div>
+      <div class="stat-desc"><progress class="progress" value={s.cpu_percent ?? 0} max="100"></progress></div>
     </div>
   </div>
 
@@ -58,7 +58,7 @@
             <MemoryStick class="size-4 opacity-70" /><span class="flex-1">Memory</span>
             {#if s.memory}<span class="tabular-nums opacity-70">{bytes(s.memory.used)} of {bytes(s.memory.total)}</span>{/if}
           </div>
-          <progress class="progress progress-primary" value={s.memory?.percent ?? 0} max="100"></progress>
+          <progress class="progress" value={s.memory?.percent ?? 0} max="100"></progress>
         </div>
         {#each s.disks as d (d.name)}
           {@const Icon = diskIcon[d.kind] ?? HardDrive}
@@ -68,7 +68,7 @@
               <span class="flex-1">{d.name}{#if d.root}<span class="badge badge-ghost badge-xs ml-2">root</span>{/if}</span>
               <span class="tabular-nums opacity-70">{bytes(d.used)} of {bytes(d.total)}</span>
             </div>
-            <progress class="progress {d.percent > 90 ? 'progress-error' : 'progress-primary'}" value={d.percent} max="100"></progress>
+            <progress class="progress {d.percent > 90 ? 'progress-error' : ''}" value={d.percent} max="100"></progress>
           </div>
         {:else}
           <div class="text-sm opacity-70">No disks found.</div>

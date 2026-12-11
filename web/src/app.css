@@ -4,3 +4,30 @@
     light --default,
     dark --prefersdark;
 }
+
+/*
+ * Raspberry Pi colours on daisyUI's built-in light and dark themes: raspberry
+ * red (#C51A4A) as primary, leaf green (#75A928) as secondary. Error is moved
+ * to a warmer orange-red, so it doesn't look like primary.
+ */
+@plugin 'daisyui/theme' {
+  name: 'light';
+  default: true;
+  --color-primary: oklch(53.4% 0.2 13.2);
+  --color-primary-content: oklch(100% 0 0);
+  --color-secondary: oklch(67.4% 0.164 129.6);
+  --color-secondary-content: oklch(20% 0.05 129.6);
+  --color-error: oklch(58% 0.2 38);
+  --color-error-content: oklch(100% 0 0);
+}
+
+@plugin 'daisyui/theme' {
+  name: 'dark';
+  prefersdark: true;
+  --color-primary: oklch(62% 0.2 13.2);
+  --color-primary-content: oklch(100% 0 0);
+  --color-secondary: oklch(67.4% 0.164 129.6);
+  --color-secondary-content: oklch(20% 0.05 129.6);
+  --color-error: oklch(65% 0.19 40);
+  --color-error-content: oklch(20% 0.05 40);
+}
