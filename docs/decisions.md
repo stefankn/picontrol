@@ -68,10 +68,10 @@ web/                Svelte source
 - Svelte 5 with Vite, built as a static single-page app. Plain Svelte rather than SvelteKit, since there is no server rendering and no routing beyond a few tabs.
 - Styling with Tailwind CSS and daisyUI components. Icons from Lucide (https://lucide.dev/). Chosen by the owner.
 - The build output (`web/dist`) is included with `//go:embed` (package `web`, imported as `webui`) and served by the Go server. `web/dist/.gitkeep` is committed, so `go build`, `go vet` and `go test` work without Node; without a UI build the server shows its placeholder page. `index.html` is sent with `Cache-Control: no-cache`, and the hashed files under `assets/` as immutable.
-- The build is two steps: `npm run build` in `web/`, then `go build`. `make build` and `make build-pi` run both (`make go`/`go-pi` skip the UI); `make check` runs svelte-check.
+- The build is two steps: `npm run build` in `web/`, then `go build`. A justfile runs them: `just build` and `just build-pi` run both (`just go`/`go-pi` skip the UI); `just check` runs svelte-check. just rather than make, chosen by the owner.
 - Routing uses the URL hash (`#/fan`), so the file server needs no fallback to `index.html`.
 - The UI gets the config and status from the WebSocket, and the allowed values (styles, pages, gestures, actions) from `GET /api/info`, so it keeps no copy of them. Each screen edits a draft of the config and saves only what changed, as a merge patch; validation errors are shown at their field by path. The LEDs screen saves as you go (debounced by 200 ms), so the case LEDs show a change at once.
-- Development on the Mac, which can't reach the Pi: `make ui-dev` runs Vite with a mock backend (`web/mock/plugin.ts`, dev only), which keeps the config in memory, checks some of the values `validate.go` checks, and makes up a status once a second. Chosen by the owner.
+- Development on the Mac, which can't reach the Pi: `just ui-dev` runs Vite with a mock backend (`web/mock/plugin.ts`, dev only), which keeps the config in memory, checks some of the values `validate.go` checks, and makes up a status once a second. Chosen by the owner.
 - Screens:
   - **Status:** live temperatures, CPU fan RPM and level, case fan state, CPU, RAM, disk, IPs.
   - **Fan:** a curve editor (levels with up and down thresholds), case fan mode, a manual override.

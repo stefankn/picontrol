@@ -46,10 +46,10 @@ The Pironman 5 Max, Mini, Pro Max, UPS and NAS models are not supported yet. Pin
 
 ## Try it
 
-You need Go 1.27 or later on the machine you build on.
+You need Go 1.27 or later, Node.js with npm (for the web UI) and [just](https://just.systems/) on the machine you build on.
 
 ```sh
-make build-pi        # bin/picontrol for linux/arm64
+just build-pi        # bin/picontrol for linux/arm64
 scp bin/picontrol <pi>:/tmp/picontrol
 ssh <pi> /tmp/picontrol probe -watch 1s
 ```
@@ -91,9 +91,11 @@ Running the service itself (`sudo /tmp/picontrol -config … -state-dir …`) wr
 ## Development
 
 ```sh
-make vet test    # go vet, and tests with the race detector
-make build       # for the development machine
-make build-pi    # GOOS=linux GOARCH=arm64 CGO_ENABLED=0
+just vet test    # go vet, and tests with the race detector
+just check       # type-check the web UI
+just ui-dev      # the web UI with a mock backend, no Pi needed
+just build       # for the development machine
+just build-pi    # GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 ```
 
 The project uses pure Go libraries only, so the binary cross-compiles without a C toolchain.

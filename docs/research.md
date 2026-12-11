@@ -289,5 +289,5 @@ What they mean:
   - From the Mac, the placeholder page at `http://pi.local:8081/` showed the status every second and the config updating live.
   - A `PATCH` changed the LEDs at once, and `null` put the defaults back. Out-of-range values gave 400, a foreign `Host` gave 421, and a foreign `Origin` gave 403.
   - `POST /api/system/restart` made picontrol exit with status 3.
-- ~~Whether the Svelte UI works.~~ Done on 2026-12-11. The owner reported that it works both with `make ui-dev` on the Mac and on the Pi, from the binary `make build-pi` built (UI embedded, on `:8081`).
+- ~~Whether the Svelte UI works.~~ Done on 2026-12-11. The owner reported that it works both with `make ui-dev` on the Mac and on the Pi, from the binary `make build-pi` built (UI embedded, on `:8081`). The Makefile has since become a justfile, with the same recipe names.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.

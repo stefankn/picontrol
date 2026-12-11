@@ -1,4 +1,4 @@
-// Package webui holds the built Svelte UI (D4). Build it with `make ui`
+// Package webui holds the built Svelte UI (D4). Build it with `just ui`
 // (npm run build in this directory) before go build; without a build, dist
 // holds only .gitkeep and the server shows its placeholder page.
 package webui
