@@ -8,6 +8,11 @@
   A small, single-binary replacement for the Pironman 5 case software on the Raspberry Pi 5.
 </p>
 
+<p align="center">
+  <a href="https://github.com/stefankn/picontrol/actions/workflows/ci.yml"><img src="https://github.com/stefankn/picontrol/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a>
+  <a href="https://github.com/stefankn/picontrol/actions/workflows/release.yml"><img src="https://github.com/stefankn/picontrol/actions/workflows/release.yml/badge.svg" alt="release"></a>
+</p>
+
 ---
 
 picontrol drives the hardware of the [Pironman 5](https://www.sunfounder.com/products/pironman-5) case: the OLED display, the RGB LEDs, the case fans, the CPU fan curve and the power button. It is one Go binary with an embedded web UI. There is no Python, no virtualenv and no database to install.
