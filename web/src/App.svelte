@@ -41,11 +41,27 @@
 
 <div class="min-h-screen bg-base-200 pb-20 sm:pb-6">
   <header class="navbar bg-base-100 shadow-sm px-4">
-    <div class="flex-1 flex items-baseline gap-2">
+    <div class="navbar-start flex items-baseline gap-2">
       <span class="text-lg font-semibold">picontrol</span>
       {#if live.info}<span class="text-xs opacity-60">{live.info.version}</span>{/if}
     </div>
-    <div class="flex-none">
+    <nav class="navbar-center hidden sm:flex">
+      <ul class="menu menu-horizontal gap-1">
+        {#each tabs as t (t.id)}
+          <li>
+            <a
+              href="#/{t.id}"
+              class:menu-active={current.id === t.id}
+              aria-current={current.id === t.id ? 'page' : undefined}
+              title={t.label}
+            >
+              <t.icon class="size-4" /><span class="hidden md:inline">{t.label}</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </nav>
+    <div class="navbar-end">
       {#if live.connected}
         <span class="badge badge-soft badge-success badge-sm">live</span>
       {:else}
@@ -55,16 +71,6 @@
       {/if}
     </div>
   </header>
-
-  <nav class="hidden sm:flex justify-center pt-4">
-    <div role="tablist" class="tabs tabs-box">
-      {#each tabs as t (t.id)}
-        <a role="tab" href="#/{t.id}" class="tab gap-2" class:tab-active={current.id === t.id}>
-          <t.icon class="size-4" />{t.label}
-        </a>
-      {/each}
-    </div>
-  </nav>
 
   <main class="mx-auto max-w-4xl p-4">
     {#if live.expectingRestart && !live.connected}
@@ -84,7 +90,7 @@
 
   <nav class="dock sm:hidden">
     {#each tabs as t (t.id)}
-      <a href="#/{t.id}" class:dock-active={current.id === t.id}>
+      <a href="#/{t.id}" class:dock-active={current.id === t.id} aria-current={current.id === t.id ? 'page' : undefined}>
         <t.icon class="size-5" />
         <span class="dock-label">{t.label}</span>
       </a>
