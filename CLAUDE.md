@@ -45,6 +45,7 @@ Development happens on a Mac; this machine can't reach the Pi. To check somethin
 - The Svelte build (`web/dist`) is embedded with `//go:embed` (D4). `just build-pi` builds the UI first; it needs Node and npm.
 
 - `web/src/lib/ledPreview.ts` ports `control.Frame`: change both together.
+- Before changing the web UI, read https://daisyui.com/llms.txt (daisyUI 5) and follow its rules.
 - Don't copy code from the SunFounder repositories: they are GPL-2.0 and picontrol's license is still open (D10). Use them only to learn how the hardware behaves.
 
 ## Releases (D13)
