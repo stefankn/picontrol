@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- The same fan as web/src/lib/Logo.svelte and docs/assets/icon.svg. -->
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#1d232a"/>
+  <g transform="translate(16 16) scale(0.55)" fill="#e44063">
+    <path id="blade" d="M0 0 C-6 -8 -2 -20 10 -21 C16 -21 14 -10 0 0 Z"/>
+    <use href="#blade" transform="rotate(120)"/>
+    <use href="#blade" transform="rotate(240)"/>
+    <circle r="6" fill="#1d232a"/>
+    <circle r="3.5"/>
+  </g>
+</svg>

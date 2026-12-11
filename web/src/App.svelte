@@ -2,6 +2,7 @@
   import { onMount, type Component } from 'svelte';
   import { Activity, Fan, Lightbulb, Monitor, Settings, LoaderCircle } from '@lucide/svelte';
   import { live } from './lib/live.svelte';
+  import Logo from './lib/Logo.svelte';
   import StatusPage from './routes/Status.svelte';
   import FanPage from './routes/Fan.svelte';
   import LEDsPage from './routes/LEDs.svelte';
@@ -41,7 +42,8 @@
 
 <div class="min-h-screen bg-base-200 pb-20 sm:pb-6">
   <header class="navbar bg-base-100 shadow-sm px-4">
-    <div class="navbar-start flex items-baseline gap-2">
+    <div class="navbar-start flex items-center gap-2">
+      <Logo class="size-7 shrink-0" />
       <span class="text-lg font-semibold">picontrol</span>
       {#if live.info}<span class="text-xs opacity-60">{live.info.version}</span>{/if}
     </div>

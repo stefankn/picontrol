@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/icon.svg" width="128" height="128" alt="picontrol icon: a case with a display, a fan and four RGB LEDs">
+  <img src="docs/assets/icon.svg" width="128" height="128" alt="picontrol logo: a three-blade fan">
 </p>
 
 <h1 align="center">picontrol</h1>
