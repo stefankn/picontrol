@@ -259,9 +259,16 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 - If `install.sh` fails, it copies `picontrol.previous` back and restarts picontrol. Only the binary is put back; the new release's unit and polkit rule stay. `uninstall.sh` also removes `picontrol.previous`.
 - `-version vX.Y.Z` installs a given release, which is also how to go back.
 
-**Later:** "new version available" and an Update button in the web UI.
+**"New version available" in the web UI.** Built; not yet seen on the Pi.
 
-- Notice: the server looks up the latest release, at most every few hours and cached, with `update.Client.Latest`, and adds it to `web.Info` next to `Version`. The System page shows "vX.Y.Z available" with a link to the release notes. A failed lookup, such as without internet, shows nothing.
+- `update.Checker` (`internal/update/checker.go`) looks up the latest release with `update.Client.Latest` at startup and then every 6 hours, or 30 minutes after a failed lookup. A failed lookup keeps the last result and is logged once per run of failures.
+- The config key `updates.check` (on by default, a toggle on the System page) turns it off. Off means no requests to GitHub, and the result is cleared.
+- `GET /api/update` returns the cached result and never waits on GitHub. It is a route of its own, not part of `web.Info`, because a release can come out while the UI is open: the UI asks on every WebSocket connect and every 30 minutes. `POST /api/update` can go next to it later.
+- `update.Newer` compares `vMAJOR.MINOR.PATCH` and ignores what follows, so `v0.4.0-3-gabc123-dirty` counts as `v0.4.0`. A version that doesn't parse, such as `dev`, never shows the notice. `picontrol update` itself still uses plain equality.
+- The header shows a badge "vX.Y.Z available" next to the version, linking to the System page. The System page's About card links to the release notes and names `sudo picontrol update`.
+
+**Later:** an Update button in the web UI.
+
 - Button: the service is sandboxed and not root (D7), so it can't install itself. A one-shot `picontrol-update.service` runs `picontrol update` as root, and the polkit rule lets user `picontrol` start just that unit, as it does for power-off and reboot. `POST /api/update` starts it, behind the D6 guard. The update restarts picontrol, so the UI reconnects over the WebSocket and sees the new version. The outcome is in `journalctl -u picontrol-update`.
 
 ## D15. API described by a hand-written OpenAPI spec

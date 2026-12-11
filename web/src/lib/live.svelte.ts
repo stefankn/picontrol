@@ -1,5 +1,5 @@
-import { getInfo } from './api';
-import type { Config, Info, Status, WSMessage } from './types';
+import { getInfo, getUpdate } from './api';
+import type { Config, Info, Status, UpdateState, WSMessage } from './types';
 
 /**
  * The live state from picontrol: the WebSocket sends the config on connect
@@ -9,6 +9,8 @@ class Live {
   status = $state<Status | null>(null);
   config = $state<Config | null>(null);
   info = $state<Info | null>(null);
+  /** The last lookup of the latest release (D14). */
+  update = $state<UpdateState | null>(null);
   connected = $state(false);
   /** Set by the System screen while picontrol or the Pi restarts. */
   expectingRestart = $state<'restart' | 'reboot' | 'poweroff' | null>(null);
@@ -18,6 +20,13 @@ class Live {
 
   start() {
     this.#connect();
+    // picontrol looks for a new release every few hours; ask it now and then
+    // so a page left open sees one too.
+    setInterval(() => this.#fetchUpdate(), 30 * 60 * 1000);
+  }
+
+  #fetchUpdate() {
+    getUpdate().then((u) => (this.update = u)).catch(() => {});
   }
 
   /** Puts a config from a PATCH answer in place before the WebSocket echoes it. */
@@ -37,6 +46,7 @@ class Live {
       // The version changes after an update and restart, so fetch it on
       // every connect.
       getInfo().then((i) => (this.info = i)).catch(() => {});
+      this.#fetchUpdate();
       if (this.expectingRestart !== 'poweroff') {
         this.expectingRestart = null;
       }

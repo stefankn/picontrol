@@ -18,6 +18,7 @@ import (
 
 	"github.com/stefankn/picontrol/internal/config"
 	"github.com/stefankn/picontrol/internal/control"
+	"github.com/stefankn/picontrol/internal/update"
 )
 
 // Info describes this picontrol and the values the config allows, so the UI
@@ -68,6 +69,9 @@ type Server struct {
 	// Restart stops picontrol so that systemd starts it again.
 	Restart func()
 	Info    Info
+	// Update reports the last lookup of the latest release; nil answers
+	// that nothing has been checked.
+	Update func() update.State
 	// Hostname is the Pi's hostname, for the Host check (see guard).
 	Hostname string
 	// UI is the built web UI; nil serves a placeholder page.
@@ -129,6 +133,13 @@ func (s *Server) apiRoutes() []route {
 	return []route{
 		{"GET /api/info", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, s.Info)
+		}},
+		{"GET /api/update", func(w http.ResponseWriter, r *http.Request) {
+			st := update.State{Current: s.Info.Version}
+			if s.Update != nil {
+				st = s.Update()
+			}
+			writeJSON(w, http.StatusOK, st)
 		}},
 		{"GET /api/config", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, s.Store.Get())

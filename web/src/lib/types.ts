@@ -11,6 +11,7 @@ export type Disk = Schemas['Disk'];
 export type IP = Schemas['IP'];
 export type Allowed = Schemas['Allowed'];
 export type Info = Schemas['Info'];
+export type UpdateState = Schemas['UpdateState'];
 export type FieldError = Schemas['FieldError'];
 export type OLEDPage = Schemas['OLEDPage'];
 export type WSMessage = Schemas['WSMessage'];

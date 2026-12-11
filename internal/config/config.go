@@ -14,12 +14,20 @@ type Config struct {
 	LEDs            LEDs     `json:"leds"`
 	OLED            OLED     `json:"oled"`
 	Button          Button   `json:"button"`
+	Updates         Updates  `json:"updates"`
 }
 
 // Server configures the web server.
 type Server struct {
 	// Listen is the address the HTTP server listens on, such as ":8081".
 	Listen string `json:"listen"`
+}
+
+// Updates configures the check for new releases (D14).
+type Updates struct {
+	// Check asks GitHub for the latest release every few hours, so the UI
+	// can tell when a new version is out. Off means no requests to GitHub.
+	Check bool `json:"check"`
 }
 
 // Hardware holds settings shared by several drivers, and the features that

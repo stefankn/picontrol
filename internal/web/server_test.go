@@ -22,6 +22,7 @@ import (
 	"github.com/stefankn/picontrol/internal/control"
 	"github.com/stefankn/picontrol/internal/oled"
 	"github.com/stefankn/picontrol/internal/stats"
+	"github.com/stefankn/picontrol/internal/update"
 )
 
 type fakePower struct {
@@ -201,6 +202,23 @@ func TestInfoAndStatus(t *testing.T) {
 	}
 	if !strings.Contains(body, `"memory":null`) || !strings.Contains(body, `"disks":[]`) {
 		t.Errorf("missing values should be null, lists empty: %s", body)
+	}
+}
+
+func TestUpdate(t *testing.T) {
+	r := newRig(t)
+	// Without a checker: nothing checked, the running version.
+	code, body := r.do("GET", "/api/update", "")
+	if code != 200 || body != `{"current":"test","checked":false,"available":false}`+"\n" {
+		t.Errorf("update without a checker: %d %s", code, body)
+	}
+
+	r.srv.Update = func() update.State {
+		return update.State{Current: "v0.4.0", Checked: true, Latest: "v0.5.0", URL: "https://example.test/v0.5.0", Available: true}
+	}
+	code, body = r.do("GET", "/api/update", "")
+	if code != 200 || !strings.Contains(body, `"latest":"v0.5.0"`) || !strings.Contains(body, `"available":true`) {
+		t.Errorf("update: %d %s", code, body)
 	}
 }
 

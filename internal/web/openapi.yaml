@@ -56,6 +56,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Info" }
         "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/update:
+    get:
+      tags: [status]
+      operationId: getUpdate
+      summary: Whether a newer release is out
+      description: >
+        The result of the last lookup of the latest release on GitHub, which
+        picontrol makes every few hours while `updates.check` is on. This
+        route never waits on GitHub. A failed lookup keeps the last result.
+      responses:
+        "200":
+          description: The last result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpdateState" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
   /api/config:
     get:
       tags: [config]
@@ -260,6 +276,24 @@ components:
           type: boolean
           description: Whether the HAT revision has a vibration switch; the config can override it.
         allowed: { $ref: "#/components/schemas/Allowed" }
+    UpdateState:
+      type: object
+      required: [current, checked, available]
+      properties:
+        current: { type: string, description: The running version., examples: [v0.4.0] }
+        checked:
+          type: boolean
+          description: >
+            True once a lookup has succeeded. False while `updates.check` is
+            off, and until the first lookup after it is turned on.
+        latest: { type: string, description: The latest release's tag; only when checked., examples: [v0.5.0] }
+        url: { type: string, format: uri, description: The latest release's notes; only when checked. }
+        available:
+          type: boolean
+          description: >
+            Whether `latest` is newer than `current`. Versions are compared as
+            vMAJOR.MINOR.PATCH, ignoring a git describe suffix; a version that
+            doesn't parse, such as "dev", is never older.
     Allowed:
       description: The values the config accepts for its enumerated keys.
       type: object
@@ -290,7 +324,7 @@ components:
         the server reports a broken one as a 400 with `errors`.
       type: object
       additionalProperties: false
-      required: [temperature_unit, server, hardware, fan, leds, oled, button]
+      required: [temperature_unit, server, hardware, fan, leds, oled, button, updates]
       properties:
         temperature_unit:
           $ref: "#/components/schemas/TemperatureUnit"
@@ -390,6 +424,16 @@ components:
               type: object
               propertyNames: { $ref: "#/components/schemas/ButtonGesture" }
               additionalProperties: { $ref: "#/components/schemas/ButtonAction" }
+        updates:
+          type: object
+          additionalProperties: false
+          required: [check]
+          properties:
+            check:
+              type: boolean
+              description: >
+                Ask GitHub for the latest release every few hours (see
+                /api/update). Off means no requests to GitHub.
     ConfigPatch:
       description: >
         A JSON merge patch (RFC 7396) of `Config`: any subset of its keys.

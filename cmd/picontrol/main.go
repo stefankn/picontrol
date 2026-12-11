@@ -29,6 +29,7 @@ import (
 	"github.com/stefankn/picontrol/internal/control"
 	"github.com/stefankn/picontrol/internal/hw/cpufan"
 	"github.com/stefankn/picontrol/internal/hw/hat"
+	"github.com/stefankn/picontrol/internal/update"
 	"github.com/stefankn/picontrol/internal/web"
 	webui "github.com/stefankn/picontrol/web"
 )
@@ -136,7 +137,13 @@ func run(configPath, stateDir string) error {
 	power := control.NewPower(display)
 	wg.Go(func() { control.NewButton(display, power).Run(ctx, store) })
 
-	wg.Go(func() { newServer(store, h, fan, caseFans, power, func() { restart(errRestart) }).Run(ctx) })
+	// Looks up the latest release while updates.check is on (D14).
+	checker := &update.Checker{Client: &update.Client{UserAgent: "picontrol/" + version}, Current: version}
+	go checker.Run(ctx, config.Watch(ctx, store, func(c config.Config) bool { return c.Updates.Check }))
+
+	srv := newServer(store, h, fan, caseFans, power, func() { restart(errRestart) })
+	srv.Update = checker.State
+	wg.Go(func() { srv.Run(ctx) })
 
 	<-ctx.Done()
 	slog.Info("shutting down")

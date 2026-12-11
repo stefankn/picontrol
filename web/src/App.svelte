@@ -48,6 +48,9 @@
       <Logo class="size-7 shrink-0" />
       <span class="text-lg font-semibold">picontrol</span>
       {#if live.info}<span class="text-xs opacity-60">{live.info.version}</span>{/if}
+      {#if live.update?.available}
+        <a href="#/system" class="badge badge-soft badge-info badge-sm" title="A new version is available">{live.update.latest} available</a>
+      {/if}
     </div>
     <nav class="navbar-center hidden sm:flex">
       <ul class="menu menu-horizontal gap-1 [--menu-active-bg:var(--color-primary)] [--menu-active-fg:var(--color-primary-content)]">

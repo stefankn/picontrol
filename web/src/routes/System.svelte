@@ -77,6 +77,14 @@
         </div>
         <p class="label">Used here and on the display.</p>
       </fieldset>
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend">New versions</legend>
+        <label class="label gap-2">
+          <input type="checkbox" class="toggle toggle-primary" bind:checked={form.draft.updates.check} />
+          Check for new versions
+        </label>
+        <p class="label">Asks GitHub for the latest release every few hours. Nothing else is sent.</p>
+      </fieldset>
     </div>
   </div>
 
@@ -86,7 +94,16 @@
     <div class="card-body p-4">
       <h2 class="card-title text-base">About</h2>
       <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-        <dt class="opacity-70">Version</dt><dd class="font-mono">{info.version}</dd>
+        <dt class="opacity-70">Version</dt>
+        <dd>
+          <span class="font-mono">{info.version}</span>
+          {#if live.update?.available}
+            <a class="link link-info ml-2" href={live.update.url} target="_blank" rel="noopener noreferrer">
+              {live.update.latest} available
+            </a>
+            <p class="text-xs opacity-70">Install it on the Pi with <code class="font-mono">sudo picontrol update</code>.</p>
+          {/if}
+        </dd>
         <dt class="opacity-70">HAT</dt><dd class="font-mono">{info.hat || 'not found'}</dd>
         <dt class="opacity-70">Fan LED</dt><dd>{yesNo(info.fan_led)}</dd>
         <dt class="opacity-70">Vibration switch</dt><dd>{yesNo(info.vibration_switch)}</dd>

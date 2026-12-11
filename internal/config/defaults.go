@@ -48,5 +48,8 @@ func Default() Config {
 				"long_press_released": "shutdown",
 			},
 		},
+		Updates: Updates{
+			Check: true,
+		},
 	}
 }

@@ -46,6 +46,7 @@ function defaults(): Obj {
         long_press_released: 'shutdown',
       },
     },
+    updates: { check: true },
   };
 }
 
@@ -172,6 +173,12 @@ export function mockBackend(): Plugin {
         if (Date.now() < down) return json(res, 503, { error: 'restarting' });
         if (req.method === 'GET' && path === '/info') return json(res, 200, info);
         if (req.method === 'GET' && path === '/config') return json(res, 200, config);
+        if (req.method === 'GET' && path === '/update') {
+          const on = (config.updates as Obj).check;
+          return json(res, 200, on
+            ? { current: 'mock', checked: true, latest: 'v9.9.9', available: true, url: 'https://github.com/stefankn/picontrol/releases' }
+            : { current: 'mock', checked: false, available: false });
+        }
         if (req.method === 'GET' && path === '/status') return json(res, 200, status());
         if (req.method === 'GET' && path === '/openapi.yaml') {
           // Read on every request, so the docs page shows edits to the spec.

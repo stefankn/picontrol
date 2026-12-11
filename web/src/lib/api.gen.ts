@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a newer release is out
+         * @description The result of the last lookup of the latest release on GitHub, which picontrol makes every few hours while `updates.check` is on. This route never waits on GitHub. A failed lookup keeps the last result.
+         */
+        get: operations["getUpdate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/config": {
         parameters: {
             query?: never;
@@ -164,6 +184,27 @@ export interface components {
             vibration_switch: boolean;
             allowed: components["schemas"]["Allowed"];
         };
+        UpdateState: {
+            /**
+             * @description The running version.
+             * @example v0.4.0
+             */
+            current: string;
+            /** @description True once a lookup has succeeded. False while `updates.check` is off, and until the first lookup after it is turned on. */
+            checked: boolean;
+            /**
+             * @description The latest release's tag; only when checked.
+             * @example v0.5.0
+             */
+            latest?: string;
+            /**
+             * Format: uri
+             * @description The latest release's notes; only when checked.
+             */
+            url?: string;
+            /** @description Whether `latest` is newer than `current`. Versions are compared as vMAJOR.MINOR.PATCH, ignoring a git describe suffix; a version that doesn't parse, such as "dev", is never older. */
+            available: boolean;
+        };
         /** @description The values the config accepts for its enumerated keys. */
         Allowed: {
             temperature_units: components["schemas"]["TemperatureUnit"][];
@@ -264,6 +305,10 @@ export interface components {
                 actions: {
                     [key: string]: components["schemas"]["ButtonAction"];
                 };
+            };
+            updates: {
+                /** @description Ask GitHub for the latest release every few hours (see /api/update). Off means no requests to GitHub. */
+                check: boolean;
             };
         };
         /** @description A JSON merge patch (RFC 7396) of `Config`: any subset of its keys. null removes a key, which restores its default. */
@@ -389,6 +434,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Info"];
+                };
+            };
+            421: components["responses"]["MisdirectedRequest"];
+        };
+    };
+    getUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateState"];
                 };
             };
             421: components["responses"]["MisdirectedRequest"];
