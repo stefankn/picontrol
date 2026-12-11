@@ -1,0 +1,204 @@
+package oled
+
+import (
+	"fmt"
+	"image"
+	"math"
+	"sync"
+	"time"
+
+	"github.com/stefankn/picontrol/internal/stats"
+)
+
+// Snapshot holds the figures the pages show.
+type Snapshot struct {
+	CPUPercent float64 // NaN when unknown
+	TempC      float64 // NaN when unknown
+	Memory     stats.Memory
+	HaveMemory bool
+	FanRPM     int // -1 when unknown
+	IPs        []stats.IP
+	Disks      []stats.Disk
+}
+
+// Unknown returns a Snapshot with every figure missing.
+func Unknown() Snapshot {
+	return Snapshot{CPUPercent: math.NaN(), TempC: math.NaN(), FanRPM: -1}
+}
+
+// Options are the settings that change how pages look.
+type Options struct {
+	// Fahrenheit shows temperatures in °F instead of °C.
+	Fahrenheit bool
+	// Scroll is how long each IP, or group of three IPs or disks, is shown.
+	Scroll time.Duration
+}
+
+// renderMu serialises Render: font faces keep scratch buffers and may not
+// be used by two goroutines at once.
+var renderMu sync.Mutex
+
+// Render draws page ("mix", "performance", "ips" or "disk") t after it was
+// first shown; t picks which IPs or disks are on screen. An unknown page
+// is blank. It is safe to call from several goroutines.
+func Render(page string, s Snapshot, opt Options, t time.Duration) *image.Gray {
+	renderMu.Lock()
+	defer renderMu.Unlock()
+	c := newCanvas()
+	switch page {
+	case "mix":
+		mix(c, s, opt, t)
+	case "performance":
+		performance(c, s, opt)
+	case "ips":
+		ips(c, s, opt, t)
+	case "disk":
+		disks(c, s, opt, t)
+	}
+	return c.finish()
+}
+
+// mix: one IP at a time at the top, CPU and temperature in the middle, RAM
+// at the bottom.
+func mix(c canvas, s Snapshot, opt Options, t time.Duration) {
+	if len(s.IPs) == 0 {
+		c.icon(0, 0, iconError)
+		c.text(24, 5, 14, "DISCONNECTED")
+	} else {
+		ip := s.IPs[item(t, opt.Scroll, len(s.IPs))]
+		c.icon(0, 0, ipIcon(ip))
+		c.text(24, 5, 14, ip.Addr)
+	}
+	reading(c, 0, 20, iconCPU, "CPU", percent(s.CPUPercent), 14)
+	reading(c, 66, 20, iconTemp, "TEMP", temperature(s.TempC, opt.Fahrenheit), 14)
+	reading(c, 0, 41, iconRAM, "RAM", memPercent(s), 12)
+}
+
+// performance: CPU and temperature at the top, RAM with its amount and
+// the CPU fan's speed at the bottom.
+func performance(c canvas, s Snapshot, opt Options) {
+	reading(c, 0, 0, iconCPU, "CPU", percent(s.CPUPercent), 16)
+	reading(c, 66, 0, iconTemp, "TEMP", temperature(s.TempC, opt.Fahrenheit), 16)
+	reading(c, 0, 28, iconRAM, "RAM", memPercent(s), 14)
+	rpm := "--"
+	if s.FanRPM >= 0 {
+		rpm = fmt.Sprint(s.FanRPM)
+	}
+	reading(c, 66, 28, iconFan, "FAN", rpm, 14)
+	amount := "--"
+	if s.HaveMemory {
+		amount = sizes(s.Memory.Used, s.Memory.Total)
+	}
+	c.text(0, 54, 12, amount)
+}
+
+// ips: three IPs at a time.
+func ips(c canvas, s Snapshot, opt Options, t time.Duration) {
+	if len(s.IPs) == 0 {
+		centred(c, 8, iconError, "DISCONNECTED")
+		return
+	}
+	for i, ip := range group(s.IPs, t, opt.Scroll) {
+		y := 22 * i
+		c.icon(0, y, ipIcon(ip))
+		c.text(24, y+5, 14, ip.Addr)
+	}
+}
+
+// disks: three disks at a time, each with its use and a bar.
+func disks(c canvas, s Snapshot, opt Options, t time.Duration) {
+	if len(s.Disks) == 0 {
+		centred(c, 8, iconError, "NO DISKS")
+		return
+	}
+	for i, d := range group(s.Disks, t, opt.Scroll) {
+		y := 21 * i
+		c.icon(0, y, diskIcon(d))
+		c.text(24, y+1, 12, sizes(d.Used, d.Total))
+		c.bar(24, y+14, 104, 5, d.Percent)
+	}
+}
+
+// reading draws an icon, a small label and a value beside it. The value is
+// moved left if it would run off the screen.
+func reading(c canvas, x, y int, ic icon, label, value string, size int) {
+	c.icon(x, y, ic)
+	c.text(x+27, y+1, 10, label)
+	vx := min(x+27, Width-textWidth(size, value))
+	c.text(vx, y+12, size, value)
+}
+
+// centred draws an icon above a line of text, both centred.
+func centred(c canvas, y int, ic icon, text string) {
+	c.icon((Width-ic.size)/2, y, ic)
+	c.text((Width-textWidth(14, text))/2, y+ic.size+6, 14, text)
+}
+
+func ipIcon(ip stats.IP) icon {
+	if ip.WiFi {
+		return iconWiFi
+	}
+	return iconLAN
+}
+
+func diskIcon(d stats.Disk) icon {
+	switch d.Kind {
+	case "nvme":
+		return iconNVMe
+	case "usb":
+		return iconUSB
+	default:
+		return iconSD
+	}
+}
+
+// item returns which of n items to show at t, moving on every scroll.
+func item(t, scroll time.Duration, n int) int {
+	if n == 0 || scroll <= 0 {
+		return 0
+	}
+	return int(t/scroll) % n
+}
+
+// group returns the three items to show at t.
+func group[T any](all []T, t, scroll time.Duration) []T {
+	groups := (len(all) + 2) / 3
+	start := 3 * item(t, scroll, groups)
+	return all[start:min(start+3, len(all))]
+}
+
+func percent(p float64) string {
+	if math.IsNaN(p) {
+		return "--"
+	}
+	return fmt.Sprintf("%d%%", int(math.Round(min(max(p, 0), 100))))
+}
+
+func memPercent(s Snapshot) string {
+	if !s.HaveMemory {
+		return "--"
+	}
+	return percent(s.Memory.Percent)
+}
+
+func temperature(c float64, fahrenheit bool) string {
+	if math.IsNaN(c) {
+		return "--"
+	}
+	if fahrenheit {
+		return fmt.Sprintf("%d°F", int(math.Round(c*9/5+32)))
+	}
+	return fmt.Sprintf("%d°C", int(math.Round(c)))
+}
+
+// sizes formats "used/total unit" in GB, or TB from 1024 GB, with one
+// decimal: "12.3/58.0 GB". Units are powers of 1024, as `df -h` and `free -h`
+// count them.
+func sizes(used, total uint64) string {
+	const gb = 1 << 30
+	unit, div := "GB", float64(gb)
+	if total >= 1024*gb {
+		unit, div = "TB", 1024*gb
+	}
+	return fmt.Sprintf("%.1f/%.1f %s", float64(used)/div, float64(total)/div, unit)
+}

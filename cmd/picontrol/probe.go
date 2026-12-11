@@ -45,6 +45,7 @@ func probe(args []string) error {
 		fmt.Fprintf(out, "Thermal zone: not found (%v)\n", err)
 		printCaseFan(out)
 		printLEDs(*root, out)
+		printOLED(*root, out)
 		return nil
 	}
 	zone := fan.Zone()
@@ -70,6 +71,7 @@ func probe(args []string) error {
 	}
 	printCaseFan(out)
 	printLEDs(*root, out)
+	printOLED(*root, out)
 
 	printStatus(out, fan)
 	if *watch <= 0 {
@@ -138,6 +140,18 @@ func printLEDs(root string, out io.Writer) {
 		buf = fmt.Sprintf("%d bytes, up to %d LEDs", n, (n-ws2812.FrameSize(0))/24)
 	}
 	fmt.Fprintf(out, "LEDs:         %s %s, spidev buffer %s\n", dev, state, buf)
+}
+
+// printOLED says whether the OLED's I2C bus exists. It doesn't talk to
+// the display.
+func printOLED(root string, out io.Writer) {
+	o := config.Default().OLED
+	dev := fmt.Sprintf("/dev/i2c-%d", o.I2CBus)
+	state := "present"
+	if _, err := os.Stat(filepath.Join(root, dev)); err != nil {
+		state = "missing (I2C not enabled?)"
+	}
+	fmt.Fprintf(out, "OLED:         %s %s, display expected at %#x\n", dev, state, o.Address)
 }
 
 func expected(b bool) string {

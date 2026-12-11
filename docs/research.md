@@ -70,6 +70,13 @@ The owner's Pi runs **pironman5 1.2.7** (released 2025-04-27, commit `3b64a13`).
 - **Pages** (`pm_auto/addons/oled/pages/`): `mix` (CPU %, temperature, RAM, IP), `performance`, `ips`, `disk`, plus a `power_off` screen. The default order is `mix, performance, ips, disk`.
 - **Config keys:** `oled_enable`, `oled_rotation` (0/90/180/270; pm_auto's driver only does 0 and 180), `oled_sleep_timeout` (seconds, 0–3600, default 10), `scroll_interval` (default 3 s), `oled_pages` (ordered list), `temperature_unit` (`C`/`F`).
 - **Behaviour:** redraws every 1 s; asks for IP addresses every 5 s; turns the display off after the sleep timeout and wakes on a button event.
+- **Details from pm_auto v2** (`addons/oled`, read 2026-12-11):
+  - Pages never advance by themselves. Only the button events "next" and "prev" change them, wrapping around at either end. `scroll_interval` is used *inside* pages: `mix` shows one IP at a time, while `ips` and `disk` show three rows at a time; each moves on every `scroll_interval`.
+  - `oled_sleep_timeout` 0 means never sleep. The timer restarts on wake, on any page change, when the page list changes and when the OLED is enabled.
+  - A click while asleep wakes the display on the current page without advancing; a click while awake advances. "prev" while asleep is ignored. Sleeping clears the screen and sends display off (0xAE).
+  - At shutdown, a "POWER OFF" screen is shown for 2 s and then the screen is cleared. At stop, the screen is cleared and switched off.
+  - Layouts on 128×64: `mix` has the IP with a LAN/Wi-Fi icon at the top ("DISCONNECTED" with an error icon when there is none), CPU % and temperature in the middle, RAM % at the bottom. `performance` has CPU and temperature at the top, RAM % with used/total and the fan's RPM below. `ips` has three rows of icon and address. `disk` has three rows of icon, used/total and a 100×5 bar.
+  - The panel is initialised with: `AE`, `D5 80`, `A8 3F`, `D3 00`, `40`, `8D 14` (charge pump), `20 00` (horizontal addressing), `A1`, `C8`, `DA 12`, `81 CF`, `D9 F1`, `DB 40`, `A4`, `A6`, then `AF`. A frame sets the window with `21 00 7F` and `22 00 07` and then writes the 1024 bytes of data (control byte `0x40`). This is the standard sequence from the SSD1306 datasheet.
 
 ### RGB LEDs
 

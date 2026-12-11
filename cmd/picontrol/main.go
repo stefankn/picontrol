@@ -93,6 +93,9 @@ func run(configPath, stateDir string) error {
 	var wg sync.WaitGroup
 	wg.Go(func() { control.NewCaseFans(step, h.HasFanLED()).Run(ctx, store) })
 	wg.Go(func() { control.NewLEDs().Run(ctx, store) })
+	// The power button will call the OLED's Next, Prev and Wake.
+	display := control.NewOLED(control.NewSampler("/", fan).Sample)
+	wg.Go(func() { display.Run(ctx, store) })
 
 	// The other drivers and the web server are started here in later steps.
 

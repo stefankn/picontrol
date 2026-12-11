@@ -1,0 +1,347 @@
+package control
+
+import (
+	"context"
+	"image"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/stefankn/picontrol/internal/config"
+	"github.com/stefankn/picontrol/internal/hw/cpufan"
+	"github.com/stefankn/picontrol/internal/hw/ssd1306"
+	"github.com/stefankn/picontrol/internal/oled"
+	"github.com/stefankn/picontrol/internal/stats"
+)
+
+// Display is the OLED panel, such as *ssd1306.Display.
+type Display interface {
+	Show(*image.Gray) error
+	SetRotation(degrees int)
+	On() error
+	Off() error
+	Close() error
+}
+
+// oledSettings is the part of the config the OLED uses.
+type oledSettings struct {
+	Enable     bool
+	Rotation   int
+	Sleep      time.Duration // 0: never
+	Scroll     time.Duration
+	Pages      []string
+	Bus, Addr  int
+	Fahrenheit bool
+}
+
+type oledEvent int
+
+const (
+	eventNext oledEvent = iota
+	eventPrev
+	eventWake
+)
+
+// OLED shows the configured pages on the display, as SunFounder does
+// (docs/research.md, "OLED display"): pages change only through Next and Prev,
+// which the power button will call; the display sleeps after the
+// configured timeout and wakes through Next or Wake.
+type OLED struct {
+	Open   func(bus, addr int) (Display, error)
+	Sample func() oled.Snapshot
+	// Tick is how often the page is redrawn.
+	Tick          time.Duration
+	RetryInterval time.Duration
+
+	eventsOnce sync.Once
+	events     chan oledEvent
+}
+
+// NewOLED returns an OLED on the real I2C display, redrawn every second.
+func NewOLED(sample func() oled.Snapshot) *OLED {
+	return &OLED{
+		Open: func(bus, addr int) (Display, error) {
+			d, err := ssd1306.Open(bus, addr)
+			if err != nil {
+				return nil, err
+			}
+			return d, nil
+		},
+		Sample:        sample,
+		Tick:          time.Second,
+		RetryInterval: 10 * time.Second,
+	}
+}
+
+// Next wakes the display if it sleeps, else shows the next page.
+func (o *OLED) Next() { o.send(eventNext) }
+
+// Prev shows the previous page; it does nothing while the display sleeps.
+func (o *OLED) Prev() { o.send(eventPrev) }
+
+// Wake wakes the display, or keeps it awake, without changing the page.
+func (o *OLED) Wake() { o.send(eventWake) }
+
+func (o *OLED) send(e oledEvent) {
+	select {
+	case o.eventChan() <- e:
+	default: // a burst of presses; dropping one is fine
+	}
+}
+
+// eventChan returns the buffered channel from Next, Prev and Wake to Run,
+// so events sent before Run starts are kept.
+func (o *OLED) eventChan() chan oledEvent {
+	o.eventsOnce.Do(func() { o.events = make(chan oledEvent, 8) })
+	return o.events
+}
+
+// Run drives the display until ctx is done, following the config in store.
+// When it returns, the display is blank, off and released.
+func (o *OLED) Run(ctx context.Context, store *config.Store) {
+	events := o.eventChan()
+	cfgs := config.Watch(ctx, store, func(c config.Config) oledSettings {
+		return oledSettings{
+			Enable:     c.OLED.Enable,
+			Rotation:   c.OLED.Rotation,
+			Sleep:      time.Duration(c.OLED.SleepTimeoutS) * time.Second,
+			Scroll:     time.Duration(c.OLED.ScrollIntervalS) * time.Second,
+			Pages:      slices.Clone(c.OLED.Pages),
+			Bus:        c.OLED.I2CBus,
+			Addr:       c.OLED.Address,
+			Fahrenheit: c.TemperatureUnit == "F",
+		}
+	})
+	r := oledRunner{o: o, cfg: <-cfgs}
+	defer r.close()
+
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for {
+		r.step(time.Now())
+		timer.Reset(r.wait(time.Now()))
+		select {
+		case <-ctx.Done():
+			return
+		case cfg, ok := <-cfgs:
+			if !ok {
+				return
+			}
+			r.apply(cfg, time.Now())
+		case e := <-events:
+			r.event(e, time.Now())
+		case <-timer.C:
+		}
+	}
+}
+
+type oledRunner struct {
+	o       *OLED
+	cfg     oledSettings
+	display Display
+
+	page      int
+	pageStart time.Time // when the page was first shown, for scrolling
+	awake     bool
+	wokeAt    time.Time // the sleep timeout counts from here
+
+	retryAt time.Time
+	openErr string
+	showErr string
+}
+
+func (r *oledRunner) apply(cfg oledSettings, now time.Time) {
+	old := r.cfg
+	r.cfg = cfg
+	if r.display != nil && (!cfg.Enable || cfg.Bus != old.Bus || cfg.Addr != old.Addr) {
+		r.close()
+	}
+	if r.display != nil && cfg.Rotation != old.Rotation {
+		r.display.SetRotation(cfg.Rotation)
+	}
+	if !slices.Equal(cfg.Pages, old.Pages) {
+		if r.page >= len(cfg.Pages) {
+			r.page = 0
+		}
+		r.pageStart = now
+		r.wake(now)
+	}
+	if cfg.Enable != old.Enable {
+		slog.Info("OLED " + map[bool]string{true: "enabled", false: "disabled"}[cfg.Enable])
+	}
+}
+
+func (r *oledRunner) event(e oledEvent, now time.Time) {
+	if r.display == nil {
+		return
+	}
+	switch e {
+	case eventNext:
+		if !r.awake {
+			r.wake(now)
+			return
+		}
+		r.turn(1, now)
+	case eventPrev:
+		if r.awake {
+			r.turn(-1, now)
+		}
+	case eventWake:
+		r.wake(now)
+	}
+}
+
+func (r *oledRunner) turn(by int, now time.Time) {
+	if n := len(r.cfg.Pages); n > 0 {
+		r.page = ((r.page+by)%n + n) % n
+	}
+	r.pageStart, r.wokeAt = now, now
+}
+
+// wake switches the display on, or restarts the sleep timeout.
+func (r *oledRunner) wake(now time.Time) {
+	r.wokeAt = now
+	if r.awake || r.display == nil {
+		return
+	}
+	if err := r.display.On(); err != nil {
+		slog.Warn("switching the OLED on failed", "err", err)
+		return
+	}
+	r.awake = true
+	r.pageStart = now
+}
+
+func (r *oledRunner) sleep() {
+	r.awake = false
+	r.blank()
+	if err := r.display.Off(); err != nil {
+		slog.Warn("switching the OLED off failed", "err", err)
+	}
+}
+
+func (r *oledRunner) blank() {
+	if err := r.display.Show(image.NewGray(image.Rect(0, 0, ssd1306.Width, ssd1306.Height))); err != nil {
+		slog.Warn("clearing the OLED failed", "err", err)
+	}
+}
+
+// step opens the display if needed, puts it to sleep when its time is up,
+// and draws the current page while it is awake.
+func (r *oledRunner) step(now time.Time) {
+	if !r.cfg.Enable {
+		return
+	}
+	if r.display == nil {
+		if now.Before(r.retryAt) {
+			return
+		}
+		d, err := r.o.Open(r.cfg.Bus, r.cfg.Addr)
+		if err != nil {
+			if err.Error() != r.openErr {
+				slog.Warn("opening the OLED failed; retrying", "bus", r.cfg.Bus, "address", r.cfg.Addr, "err", err, "every", r.o.RetryInterval)
+				r.openErr = err.Error()
+			}
+			r.retryAt = now.Add(r.o.RetryInterval)
+			return
+		}
+		r.display, r.openErr, r.awake = d, "", true // the init sequence switches it on
+		d.SetRotation(r.cfg.Rotation)
+		r.wokeAt, r.pageStart = now, now
+		slog.Info("OLED opened", "bus", r.cfg.Bus, "address", r.cfg.Addr, "pages", r.cfg.Pages)
+	}
+	if r.awake && r.cfg.Sleep > 0 && now.Sub(r.wokeAt) >= r.cfg.Sleep {
+		r.sleep()
+	}
+	if !r.awake || len(r.cfg.Pages) == 0 {
+		return
+	}
+	opt := oled.Options{Fahrenheit: r.cfg.Fahrenheit, Scroll: r.cfg.Scroll}
+	img := oled.Render(r.cfg.Pages[r.page], r.o.Sample(), opt, now.Sub(r.pageStart))
+	if err := r.display.Show(img); err != nil {
+		if err.Error() != r.showErr {
+			slog.Warn("drawing the OLED failed", "err", err)
+			r.showErr = err.Error()
+		}
+		return
+	}
+	r.showErr = ""
+}
+
+// wait returns the time until the next step.
+func (r *oledRunner) wait(now time.Time) time.Duration {
+	switch {
+	case !r.cfg.Enable:
+		return time.Hour // until the config changes
+	case r.display == nil:
+		return max(r.retryAt.Sub(now), r.o.Tick)
+	case !r.awake:
+		return time.Hour // until an event wakes it
+	case r.cfg.Sleep > 0:
+		return max(min(r.o.Tick, r.wokeAt.Add(r.cfg.Sleep).Sub(now)), time.Millisecond)
+	default:
+		return r.o.Tick
+	}
+}
+
+// close blanks the display, switches it off and releases the bus.
+func (r *oledRunner) close() {
+	if r.display == nil {
+		return
+	}
+	r.blank()
+	if err := r.display.Off(); err != nil {
+		slog.Warn("switching the OLED off failed", "err", err)
+	}
+	r.display.Close()
+	r.display, r.awake = nil, false
+	r.retryAt = time.Time{}
+}
+
+// Sampler collects the OLED's figures. CPU use is measured between
+// samples; IPs and disks are read at most every 5 s.
+type Sampler struct {
+	root string
+	cpu  *stats.CPU
+	fan  *cpufan.Fan // nil without a thermal zone
+
+	slowAt time.Time
+	ips    []stats.IP
+	disks  []stats.Disk
+}
+
+// NewSampler reads from root ("/" outside tests); fan may be nil.
+func NewSampler(root string, fan *cpufan.Fan) *Sampler {
+	return &Sampler{root: root, cpu: stats.NewCPU(root), fan: fan}
+}
+
+// Sample returns the current figures; any that can't be read are missing.
+func (s *Sampler) Sample() oled.Snapshot {
+	snap := oled.Unknown()
+	if p, err := s.cpu.Percent(); err == nil {
+		snap.CPUPercent = p
+	}
+	if m, err := stats.ReadMemory(s.root); err == nil {
+		snap.Memory, snap.HaveMemory = m, true
+	}
+	if s.fan != nil {
+		if t, err := s.fan.TempC(); err == nil {
+			snap.TempC = t
+		}
+		if rpm, err := s.fan.RPM(); err == nil {
+			snap.FanRPM = rpm
+		}
+	}
+	if time.Since(s.slowAt) >= 5*time.Second {
+		s.slowAt = time.Now()
+		if ips, err := stats.IPs(); err == nil {
+			s.ips = ips
+		}
+		if disks, err := stats.Disks(s.root); err == nil {
+			s.disks = disks
+		}
+	}
+	snap.IPs, snap.Disks = s.ips, s.disks
+	return snap
+}

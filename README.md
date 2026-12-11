@@ -60,7 +60,8 @@ ssh <pi> /tmp/picontrol probe -watch 1s
 - the thermal zone and its trip points;
 - the CPU fan's step and RPM;
 - the case fan's GPIO line, and who holds it;
-- whether the LEDs' SPI device exists.
+- whether the LEDs' SPI device exists;
+- whether the OLED's I2C bus exists.
 
 It only reads, needs no root, and can run alongside the SunFounder service.
 
@@ -78,6 +79,7 @@ Trips:
 CPU fan:      cooling_device0, max_state 4
 Case fan:     gpiochip15 line 6, output, used by "picontrol-case-fans"
 LEDs:         /dev/spidev0.0 present, spidev buffer 4096 bytes, up to 150 LEDs
+OLED:         /dev/i2c-1 present, display expected at 0x3c
 20:25:02  temp 43.5 °C  step 0  rpm 0
 20:25:03  temp 43.5 °C  step 0  rpm 0
 ```
@@ -98,7 +100,9 @@ The project uses pure Go libraries only, so the binary cross-compiles without a 
 cmd/picontrol/      main, and the probe and restore-trips commands
 internal/config/    load, validate and save the config; notify subscribers
 internal/hw/        hardware drivers
-internal/control/   case fans, LED effects; OLED pages, button actions (planned)
+internal/control/   case fans, LED effects, OLED paging; button actions (planned)
+internal/oled/      the OLED pages: layout, icons, font
+internal/stats/     CPU, memory, IP and disk readings
 internal/web/       HTTP API, WebSocket, embedded UI (planned)
 web/                Svelte source (planned)
 docs/               research and design decisions

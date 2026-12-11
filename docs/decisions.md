@@ -118,6 +118,13 @@ Also:
 - Each frame is computed from the time since the effect started, at most 50 frames a second. At high speeds, frames are skipped instead of slowing the cycle down.
 - When the LEDs are disabled, and when picontrol stops, they go dark and the SPI device is closed. A change of `spi_device` or `count` reopens it. Changing the style restarts the effect.
 
+**OLED** (also not a separate decision):
+
+- The four pages and their behaviour follow SunFounder (research.md, "OLED display"). Pages change only through the button, never by themselves; `scroll_interval_s` steps through the IPs and disks within a page. The display sleeps after `sleep_timeout_s` (0 = never) and wakes on a click without changing the page.
+- The icons are picontrol's own pixel art (`internal/oled/icons.go`), and the font is Go Medium: SunFounder's icons and font come with its GPL package (D10).
+- Sizes use powers of 1024, as `df -h` and `free -h` show them. A frame is only sent over I2C when it differs from the last one.
+- When disabled, and when picontrol stops, the display is blanked, switched off and the bus released.
+
 ## D6. Home network only, no login
 
 **Status:** Decided
@@ -184,12 +191,12 @@ A ring buffer of about one hour of samples (temperature, fan level, RPM, CPU, RA
 | Need | Library |
 |---|---|
 | GPIO (case fans) | `github.com/warthog618/go-gpiocdev`. Uses the GPIO character device; finds the RP1 chip by its label `pinctrl-rp1` (`gpiochip15` on the owner's Pi). |
-| I2C | `periph.io/x/conn/v3` and `periph.io/x/host/v3` (to be confirmed with the OLED) |
+| I2C | Raw i2c-dev through `golang.org/x/sys/unix` (`internal/hw/ssd1306`): select the address with one ioctl, then plain writes. Same reasons as for SPI. |
 | SPI | Raw spidev through `golang.org/x/sys/unix` (`internal/hw/ws2812`). The LEDs need only mode 0, 8 bits, the clock and one `write` per frame: about 40 lines, no new dependency and no periph host initialisation. `x/sys` is already there through go-gpiocdev. |
-| OLED | `periph.io/x/devices/v3/ssd1306`, drawing with `image` and `golang.org/x/image/font` |
+| OLED | Own SSD1306 driver (init sequence from the datasheet). Pages drawn with `image` and `golang.org/x/image/font/opentype`, in Go Medium from `golang.org/x/image/font/gofont` (BSD licence). |
 | WS2812 over SPI | Own encoder: each data bit becomes one SPI byte at 6.4 MHz, as `neopixel_spi` does (research.md, "RGB LEDs"). |
 | Power button | `github.com/holoplot/go-evdev`, with an exclusive grab like pm_auto |
-| System stats | `github.com/shirou/gopsutil/v4` |
+| System stats | Own small readers of `/proc` and `/sys` (`internal/stats`): CPU from `/proc/stat`, memory from `/proc/meminfo`, disks from `/proc/mounts` and `statfs`, IPs from `net.Interfaces`. gopsutil can still come in if step 3 needs much more. |
 | HTTP | standard library `net/http` |
 | WebSocket | `github.com/coder/websocket` |
 | Shutdown/reboot | `github.com/godbus/dbus/v5`, calling logind |
@@ -197,5 +204,5 @@ A ring buffer of about one hour of samples (temperature, fan level, RPM, CPU, RA
 ## Open questions
 
 - The project license (D10).
-- Should custom OLED pages (free text, extra sensors) be part of the first version?
+- ~~Should custom OLED pages (free text, extra sensors) be part of the first version?~~ Decided with the owner: the first version has only SunFounder's four pages (`mix`, `performance`, `ips`, `disk`); custom pages come in a later step.
 - Should the curve editor offer a separate CPU fan curve, or is one shared level enough? D5 assumes one shared level: the case fans follow the kernel's fan step.

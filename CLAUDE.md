@@ -19,11 +19,12 @@ Decided items are settled with the owner; don't reopen them without a new reason
      - 2b. ~~Writing the CPU fan trip points (D5)~~ Done: `cpufan.SetCurve`, `SaveOriginal`/`RestoreOriginal`, applied from the config at startup and on change, and `picontrol restore-trips`. Verified on the owner's Pi (see research.md).
      - 2c. ~~Case fans (GPIO)~~ Done: `internal/hw/gpio` (line by chip label, go-gpiocdev), `internal/control/casefans.go` (follows the fan step, fails on), case fan line in `probe`. Verified on the owner's Pi (see research.md).
      - 2d. ~~WS2812 LEDs over SPI~~ Done: `internal/hw/ws2812` (encoder, raw spidev), `internal/control/leds.go` (the seven effects with SunFounder's timing, applied live), LED line in `probe`. Verified on the owner's Pi (see research.md).
-- The owner keeps `pironman5` disabled while developing (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6, which disturbs picontrol's tests.
-     - 2e. Still to do: OLED, then the power button. Each gets its own plan.
+     - 2e. ~~OLED~~ Done: `internal/hw/ssd1306` (raw i2c-dev), `internal/stats` (CPU, memory, IPs, disks), `internal/oled` (the four pages, own icons, Go font, golden ASCII tests: `go test ./internal/oled -update` rewrites them), `internal/control/oled.go` (paging, sleep and wake through `Next`/`Prev`/`Wake`), OLED line in `probe`. Not yet tried on the Pi.
+     - 2f. Still to do: the power button, which calls the OLED's `Next`/`Prev`/`Wake`.
   3. HTTP API and WebSocket (D6).
   4. Svelte UI (D4).
   5. systemd unit, udev/polkit rules, install script (D7, D9).
+- The owner keeps `pironman5` disabled while developing (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6, which disturbs picontrol's tests.
 
 ## The target device
 
