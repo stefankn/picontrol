@@ -30,7 +30,7 @@ Decided items are settled with the owner; don't reopen them without a new reason
      - No udev rules are needed (research.md), and there is no import of the SunFounder settings (D8).
      - Also checked on the Mac: shellcheck; `systemd-analyze verify` and `systemd-sysusers` in a Debian 12 container (systemd 252, as on the Pi); the polkit rule's logic.
 - Later: history (D11), the Fan manual override, the license (D10), "new version available" and an Update button in the web UI (D14, "Later").
-- Done outside the numbered steps: the OpenAPI spec, Swagger UI at `/api-docs.html` and the generated TS types (D15; still to see on the Pi), releases through GitHub Actions (D13), `picontrol version`, `picontrol update` (D14: `internal/update`, `cmd/picontrol/update.go`; still to see on the Pi). `v0.1.0` was released and verified on the owner's Pi (see research.md).
+- Done outside the numbered steps: the OpenAPI spec, Swagger UI at `/api-docs.html` and the generated TS types (D15; verified on the Pi in `v0.4.0`), releases through GitHub Actions (D13), `picontrol version`, `picontrol update` (D14: `internal/update`, `cmd/picontrol/update.go`; the update from `v0.3.0` to `v0.4.0` verified on the Pi, the rollback not yet seen). `v0.1.0` was released and verified on the owner's Pi (see research.md).
 - The owner keeps `pironman5` disabled while developing (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6, which disturbs picontrol's tests.
 
 ## The target device

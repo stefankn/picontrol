@@ -247,7 +247,7 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 
 ## D14. Updates with `picontrol update`
 
-**Status:** Proposed. Agreed with the owner as a plan; to be confirmed once it has run on the Pi. Modelled on `finch-update` in the owner's Finch project.
+**Status:** Proposed. Agreed with the owner as a plan. The update from `v0.3.0` to `v0.4.0` worked on the Pi (research.md, "The owner's Pi"); the rollback is not yet seen. Modelled on `finch-update` in the owner's Finch project.
 
 `sudo picontrol update` updates picontrol to the latest release in one step, instead of downloading the tarball and running `install.sh` by hand.
 
@@ -266,7 +266,7 @@ Not part of step 3 (agreed with the owner): the API sends only the current statu
 
 ## D15. API described by a hand-written OpenAPI spec
 
-**Status:** Proposed. Agreed with the owner as a plan.
+**Status:** Proposed. Agreed with the owner as a plan. Released in `v0.4.0` and verified on the Pi (research.md, "The owner's Pi").
 
 - `internal/web/openapi.yaml` describes the HTTP API in OpenAPI 3.1. It is written by hand (spec-first, no annotations or generator in Go), and embedded in the binary. `GET /api/openapi.yaml` serves it with `info.version` set to the running version. The WebSocket gets a description in prose and a `WSMessage` schema, since OpenAPI can't describe its messages.
 - Tests keep it in step with the code. The API routes are a table (`Server.apiRoutes`), and `TestSpecRoutes` checks that the spec lists the same ones. `rig.do` in `server_test.go` checks every answer whose route the spec describes against the spec's schemas and status codes, the guard's 421, 403 and 415 included. `TestSpecIsValid` checks the spec itself. The libraries (pb33f's libopenapi and libopenapi-validator, D12) are used only in tests.

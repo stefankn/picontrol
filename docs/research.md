@@ -310,5 +310,12 @@ What they mean:
   - The end of `config.txt` now reads `[all]`, `# picontrol: …`, `dtparam=i2c_arm=on`, `dtparam=spi=on`.
   - `systemd-analyze security picontrol`: exposure **3.7 OK**.
   - The owner reports that everything works.
-  - Not yet seen: power-off and reboot as `picontrol` through the polkit rule (from the UI and the button, with an SSH session open), picontrol coming up after a reboot with `pironman5` still off, running `install.sh` a second time, and `uninstall.sh`.
+  - Not yet seen: power-off and reboot as `picontrol` through the polkit rule (from the UI and the button, with an SSH session open), picontrol coming up after a reboot with `pironman5` still off, and `uninstall.sh`. Running `install.sh` a second time was seen through `picontrol update` (below).
+- ~~Whether `picontrol update` (D14) works.~~ Done on 2026-12-11, from `v0.3.0` to `v0.4.0`:
+  - `picontrol update -check`, without root, reported `v0.3.0` installed and `v0.4.0` available, with the release URL.
+  - `sudo picontrol update` downloaded `picontrol_0.4.0_linux_arm64.tar.gz`, checked it against `SHA256SUMS`, and ran the release's `install.sh` over the existing install. Every installer step ran again without errors (user, polkit rule and unit, stopping `pironman5`, starting picontrol). `picontrol version` then printed `v0.4.0`.
+  - In the log, systemd stopped the old process cleanly (`shutting down`, then `Deactivated successfully`). `grant-trips` ran again, and the new process opened every device and listened on `[::]:8081`.
+  - **The config survived the update**: the new process loaded `/etc/picontrol/config.json` with the owner's changes, such as `case_fan_mode=1` and the `hue_cycle` LED style.
+  - Not yet seen: the rollback after a failed `install.sh`, and `-version` to go back to an older release.
+- ~~Whether the OpenAPI spec and Swagger UI (D15) work on the Pi.~~ Done on 2026-12-11 with `v0.4.0`: `GET /api/openapi.yaml` served the spec with `version: "v0.4.0"`, and the owner reports that `/api-docs.html` works in the browser.
 - That the I2C and SPI overlays are enabled after the SunFounder overlay is removed.
