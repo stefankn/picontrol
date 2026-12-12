@@ -78,6 +78,8 @@ pironman5 **1.2.7** (commit `3b64a13`) differs from the current code:
   - Layouts on 128×64: `mix` has the IP with a LAN/Wi-Fi icon at the top ("DISCONNECTED" with an error icon when there is none), CPU % and temperature in the middle, RAM % at the bottom. `performance` has CPU and temperature at the top, RAM % with used/total and the fan's RPM below. `ips` has three rows of icon and address. `disk` has three rows of icon, used/total and a 100×5 bar.
   - The panel is initialised with: `AE`, `D5 80`, `A8 3F`, `D3 00`, `40`, `8D 14` (charge pump), `20 00` (horizontal addressing), `A1`, `C8`, `DA 12`, `81 CF`, `D9 F1`, `DB 40`, `A4`, `A6`, then `AF`. A frame sets the window with `21 00 7F` and `22 00 07` and then writes the 1024 bytes of data (control byte `0x40`). This is the standard sequence from the SSD1306 datasheet.
 - **On the tested Pi:** the display is at `0x3C` on `/dev/i2c-1`. picontrol's four pages show correctly, as do rotation 180 and °F. SunFounder's `mix` layout, with labels, leaves the rows too close together, so picontrol uses its own layout.
+- **I2C speed on the tested Pi:** `/sys/class/i2c-adapter/i2c-1/of_node/clock-frequency` doesn't exist, so the device tree sets no speed and the bus most likely runs at the kernel's default of 100 kHz (`config.txt` has no `i2c_arm_baudrate`). A whole frame is about 1 KiB, roughly 95 ms on the bus. That is why `ssd1306.Show` sends only the pages that changed: a scrolling line is 2–3 of the 8 pages.
+- **CPU use while text scrolls** (10 frames a second): about 2 % in `top` for the picontrol process.
 
 ### RGB LEDs
 

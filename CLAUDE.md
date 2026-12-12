@@ -43,7 +43,7 @@ While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl 
 - Reinstall, and `uninstall.sh`.
 - The rollback of `picontrol update` after a failed `install.sh`, and `-version` to go back to an older release.
 - The history charts, and the "Check now" button.
-- Scrolling text on the OLED: its smoothness at 10 frames a second, and the CPU use while it scrolls.
+- Scrolling text on the OLED: whether it looks smooth at 10 frames a second.
 - The OLED page editor and preview against the Pi.
 
 ## Building and checking
