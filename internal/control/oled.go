@@ -195,6 +195,11 @@ func (r *oledRunner) apply(cfg oledSettings, now time.Time) {
 	} else if !reflect.DeepEqual(cfg.Custom, old.Custom) {
 		r.wake(now) // show the change
 	}
+	if cfg.Sleep != old.Sleep {
+		// Turning sleep off must bring a sleeping display back, and a new
+		// timeout counts from now.
+		r.wake(now)
+	}
 	if cfg.Enable != old.Enable {
 		slog.Info("OLED " + map[bool]string{true: "enabled", false: "disabled"}[cfg.Enable])
 	}

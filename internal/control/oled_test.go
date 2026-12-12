@@ -195,6 +195,18 @@ func TestOLEDSleepAndWake(t *testing.T) {
 	r.waitPage("disk")
 }
 
+func TestOLEDWakesWhenSleepTurnedOff(t *testing.T) {
+	r := newOLEDRig(t, func(c *config.OLED) { c.SleepTimeoutS = 1 })
+	r.start()
+	r.waitPage("performance")
+	d := r.display(0)
+	r.waitFor("sleep", func() bool { _, on, _, _ := d.state(); return !on })
+
+	r.update(func(c *config.OLED) { c.SleepTimeoutS = 0 })
+	r.waitFor("wake", func() bool { _, on, _, _ := d.state(); return on })
+	r.waitPage("performance")
+}
+
 func TestOLEDNoSleepWithZeroTimeout(t *testing.T) {
 	r := newOLEDRig(t, nil)
 	r.start()
