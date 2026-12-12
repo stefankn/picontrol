@@ -267,7 +267,7 @@ A ring buffer of one hour of samples at 1 s, held in memory (`internal/history`,
 - If `install.sh` fails, it copies `picontrol.previous` back and restarts picontrol. Only the binary is put back; the new release's unit and polkit rule stay. `uninstall.sh` also removes `picontrol.previous`.
 - `-version vX.Y.Z` installs a given release, which is also how to go back.
 
-**"New version available" in the web UI.** Built; not yet seen on the Pi.
+**"New version available" in the web UI.** Built. The header badge works on the Pi (research.md, "The tested Pi"); "Check now" is not yet seen there.
 
 - `update.Checker` (`internal/update/checker.go`) looks up the latest release with `update.Client.Latest` at startup and then every 6 hours, or 30 minutes after a failed lookup. A failed lookup keeps the last result and is logged once per run of failures.
 - The config key `updates.check` (on by default, a toggle on the System page) turns it off. Off means no requests to GitHub, and the result is cleared.

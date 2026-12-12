@@ -251,7 +251,8 @@ What works with picontrol on it (with `pironman5` stopped and disabled):
 - picontrol coming up by itself after a reboot, with `pironman5` still disabled;
 - a long press and release shutting the Pi down cleanly with `systemctl poweroff`, as root;
 - `picontrol update`: `-check` works without root, and the update downloads the release, checks it, runs its `install.sh` over the existing install, and keeps the config;
-- the OpenAPI spec at `/api/openapi.yaml` and Swagger UI at `/api-docs.html`.
+- the OpenAPI spec at `/api/openapi.yaml` and Swagger UI at `/api-docs.html`;
+- the "vX.Y.Z available" badge in the web UI's header when a newer release is out.
 
 ## Not yet verified
 
@@ -261,3 +262,4 @@ What works with picontrol on it (with `pironman5` stopped and disabled):
 - `uninstall.sh`.
 - The rollback of `picontrol update` after a failed `install.sh`, and `-version` to go back to an older release.
 - That I2C and SPI stay on after the SunFounder overlay is removed.
+- The "Check now" button on the System page (not in a release yet).
