@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ArrowLeft, ChevronUp, ChevronDown, Copy, Trash2, Plus, Pencil, Braces } from '@lucide/svelte';
+  import { ChevronUp, ChevronDown, Copy, Trash2, Plus, Pencil, Braces, Monitor } from '@lucide/svelte';
   import type { ConfigForm } from './form.svelte';
   import { live } from './live.svelte';
   import { getOLEDVars } from './api';
@@ -10,13 +10,7 @@
 
   // Edits custom page name in the Display screen's form. Nothing is saved
   // until Save; the preview shows the draft as the display would.
-  let {
-    form,
-    name,
-    onrename,
-    ondelete,
-    onback,
-  }: { form: ConfigForm; name: string; onrename: () => void; ondelete: () => void; onback: () => void } = $props();
+  let { form, name, onrename, ondelete }: { form: ConfigForm; name: string; onrename: () => void; ondelete: () => void } = $props();
 
   const MAX_ELEMENTS = 32;
   const allowed = live.info!.allowed;
@@ -165,11 +159,21 @@
   }
 </script>
 
+{#snippet trail()}
+  <!-- The flex item itself: a wrapper would size to the trail minus
+       breadcrumbs' negative margin and cut off its end. -->
+  <nav class="breadcrumbs text-sm min-w-0 mr-auto" aria-label="Breadcrumb">
+    <ul>
+      <li><a href="#/display"><Monitor class="size-4" />Pages</a></li>
+      <li><span class="font-semibold" aria-current="page">{name}</span></li>
+    </ul>
+  </nav>
+{/snippet}
+
 {#if page}
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center gap-2">
-      <button class="btn btn-ghost btn-sm" onclick={onback}><ArrowLeft class="size-4" />Pages</button>
-      <h2 class="text-lg font-semibold mr-auto">{name}</h2>
+      {@render trail()}
       <button class="btn btn-ghost btn-sm" onclick={onrename}><Pencil class="size-4" />Rename</button>
       <button class="btn btn-ghost btn-sm text-error" onclick={ondelete}><Trash2 class="size-4" />Delete</button>
     </div>
@@ -366,10 +370,10 @@
     <SaveBar {form} />
   </div>
 {:else}
+  {@render trail()}
   <div class="card bg-base-100 shadow-sm">
     <div class="card-body p-4">
       <p>There is no custom page called “{name}”.</p>
-      <div><button class="btn btn-sm" onclick={onback}><ArrowLeft class="size-4" />Pages</button></div>
     </div>
   </div>
 {/if}

@@ -125,13 +125,7 @@
 </script>
 
 {#if editing}
-  <PageEditor
-    {form}
-    name={editing}
-    onback={() => go('display')}
-    onrename={() => askName('rename')}
-    ondelete={() => deleteDialog?.showModal()}
-  />
+  <PageEditor {form} name={editing} onrename={() => askName('rename')} ondelete={() => deleteDialog?.showModal()} />
 {:else}
   <div class="flex flex-col gap-4">
     <div class="card bg-base-100 shadow-sm">
