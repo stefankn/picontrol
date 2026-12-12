@@ -23,7 +23,7 @@ type Server struct {
 	Listen string `json:"listen"`
 }
 
-// Updates configures the check for new releases (D14).
+// Updates configures the check for new releases.
 type Updates struct {
 	// Check asks GitHub for the latest release every few hours, so the UI
 	// can tell when a new version is out. Off means no requests to GitHub.

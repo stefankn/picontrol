@@ -1,5 +1,5 @@
 // Lets the picontrol service shut down and reboot the Pi, for the power
-// button and the web UI (D7). install.sh puts this file in
+// button and the web UI. install.sh puts this file in
 // /etc/polkit-1/rules.d/.
 polkit.addRule(function (action, subject) {
     var allowed = [

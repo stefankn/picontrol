@@ -159,7 +159,7 @@ internal/web/       HTTP API (described in openapi.yaml), WebSocket, serving the
 web/                Svelte 5 UI (Tailwind CSS, daisyUI), embedded from web/dist
 web/mock/           mock backend for just ui-dev
 deploy/             systemd unit, sysusers file, polkit rule, install.sh, uninstall.sh
-docs/               research and design decisions
+docs/               research on the SunFounder software and the hardware
 .github/workflows/  ci (checks on main and pull requests) and release (on v* tags)
 ```
 
@@ -169,7 +169,7 @@ The config file is `/etc/picontrol/config.json`. It has one section per part: `s
 
 ### API
 
-picontrol serves its API on `server.listen` (default `:8081`). There is no login, so keep it on the home network (D6). `/` serves the web UI. A binary built without the UI (`just go` with an empty `web/dist`) shows a placeholder page there instead, with the live status and config.
+picontrol serves its API on `server.listen` (default `:8081`). There is no login, so keep it on the home network. `/` serves the web UI. A binary built without the UI (`just go` with an empty `web/dist`) shows a placeholder page there instead, with the live status and config.
 
 | Route | Does |
 |---|---|
@@ -195,7 +195,6 @@ curl -X POST -H 'Content-Type: application/json' http://pi.local:8081/api/system
 ### Background
 
 - [docs/research.md](docs/research.md): how the SunFounder software and the case hardware work.
-- [docs/decisions.md](docs/decisions.md): the design decisions and the open questions.
 
 picontrol is a clean implementation. The SunFounder repositories (GPL-2.0) were used to learn how the hardware behaves; no code was copied from them.
 

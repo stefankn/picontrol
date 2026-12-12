@@ -11,7 +11,7 @@ import (
 
 // grantTrips gives a group write access to the CPU fan's active trip
 // points. The systemd unit runs it as root before each start, since sysfs
-// resets the permissions at boot (D7).
+// resets the permissions at boot.
 func grantTrips(args []string) error {
 	flags := newFlagSet("grant-trips")
 	group := flags.String("group", "picontrol", "group that gets write access")

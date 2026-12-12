@@ -13,7 +13,7 @@ build: ui go
 # UI and static linux/arm64 binary for the Raspberry Pi 5.
 build-pi: ui go-pi
 
-# The release tarball and its checksums in dist/, as GitHub Actions publishes them (D13).
+# The release tarball and its checksums in dist/, as GitHub Actions publishes them.
 dist: build-pi
     #!/usr/bin/env bash
     set -euo pipefail
@@ -29,7 +29,7 @@ dist: build-pi
     (cd dist && shasum -a 256 "$name.tar.gz" > SHA256SUMS)
     cat dist/SHA256SUMS
 
-# Tag main as vX.Y.Z and push the tag; GitHub Actions builds the release (D13).
+# Tag main as vX.Y.Z and push the tag; GitHub Actions builds the release.
 release v:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -56,7 +56,7 @@ go:
 go-pi:
     GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w {{ldflags}}" -o {{bin}} {{pkg}}
 
-# Build the Svelte UI into web/dist, which the binary embeds (D4).
+# Build the Svelte UI into web/dist, which the binary embeds.
 [working-directory: 'web']
 ui:
     npm ci
@@ -68,7 +68,7 @@ ui-dev:
     npm install
     npm run dev
 
-# Type-check the UI, after checking that src/lib/api.gen.ts matches the API spec (D15).
+# Type-check the UI, after checking that src/lib/api.gen.ts matches the API spec.
 [working-directory: 'web']
 check:
     npm run gen:types

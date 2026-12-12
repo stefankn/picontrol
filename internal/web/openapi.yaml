@@ -1,4 +1,4 @@
-# picontrol's HTTP API (D15). Written by hand: change it together with the
+# picontrol's HTTP API. Written by hand: change it together with the
 # handlers in server.go and the types in status.go and internal/config, then
 # run `just gen-types` for the UI's TypeScript types. The tests in
 # server_test.go check the routes and the answers against it.
@@ -10,7 +10,7 @@ info:
   summary: Controls a Pironman 5 case's OLED, LEDs and fans on a Raspberry Pi 5.
   description: |
     The API that picontrol's web UI uses. It is meant for the home network
-    only: there is no login (D6). To keep other web pages the browser opens
+    only: there is no login. To keep other web pages the browser opens
     from using it, the server checks every request:
 
     - The `Host` header must be an IP address, `localhost`, the Pi's hostname
@@ -179,7 +179,7 @@ paths:
       operationId: getHistory
       summary: The status samples of the last hour
       description: >
-        The samples picontrol keeps in memory (D11): one per `interval_s`
+        The samples picontrol keeps in memory: one per `interval_s`
         for the last hour, lost on restart. One array per value, all of the
         same length and oldest first; `time[i]` belongs to the i-th entry of
         every other array. A step between two times longer than

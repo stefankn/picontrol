@@ -1,6 +1,6 @@
 package oled
 
-// The icons are picontrol's own pixel art (SunFounder's are GPL, D10).
+// The icons are picontrol's own pixel art (SunFounder's are GPL).
 // Each row is one line of pixels: # is lit, . is dark. Edit them freely;
 // the golden tests in pages_test.go show the result.
 

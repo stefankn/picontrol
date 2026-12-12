@@ -116,7 +116,7 @@ export interface paths {
         };
         /**
          * The status samples of the last hour
-         * @description The samples picontrol keeps in memory (D11): one per `interval_s` for the last hour, lost on restart. One array per value, all of the same length and oldest first; `time[i]` belongs to the i-th entry of every other array. A step between two times longer than `interval_s` is a gap, such as a restart.
+         * @description The samples picontrol keeps in memory: one per `interval_s` for the last hour, lost on restart. One array per value, all of the same length and oldest first; `time[i]` belongs to the i-th entry of every other array. A step between two times longer than `interval_s` is a gap, such as a restart.
          */
         get: operations["getHistory"];
         put?: never;

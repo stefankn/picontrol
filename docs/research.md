@@ -1,6 +1,6 @@
 # Research: how the Pironman 5 software and hardware work
 
-This document describes how SunFounder's software drives the Pironman 5 case, and what is known about the hardware on the tested Pi. It is the basis for picontrol. The decisions that follow from it are in [decisions.md](decisions.md).
+This document describes how SunFounder's software drives the Pironman 5 case, and what is known about the hardware on the tested Pi. It is the basis for picontrol.
 
 ## Sources
 
@@ -77,7 +77,7 @@ pironman5 **1.2.7** (commit `3b64a13`) differs from the current code:
   - At shutdown, a "POWER OFF" screen is shown for 2 s and then the screen is cleared. At stop, the screen is cleared and switched off.
   - Layouts on 128×64: `mix` has the IP with a LAN/Wi-Fi icon at the top ("DISCONNECTED" with an error icon when there is none), CPU % and temperature in the middle, RAM % at the bottom. `performance` has CPU and temperature at the top, RAM % with used/total and the fan's RPM below. `ips` has three rows of icon and address. `disk` has three rows of icon, used/total and a 100×5 bar.
   - The panel is initialised with: `AE`, `D5 80`, `A8 3F`, `D3 00`, `40`, `8D 14` (charge pump), `20 00` (horizontal addressing), `A1`, `C8`, `DA 12`, `81 CF`, `D9 F1`, `DB 40`, `A4`, `A6`, then `AF`. A frame sets the window with `21 00 7F` and `22 00 07` and then writes the 1024 bytes of data (control byte `0x40`). This is the standard sequence from the SSD1306 datasheet.
-- **On the tested Pi:** the display is at `0x3C` on `/dev/i2c-1`. picontrol's four pages show correctly, as do rotation 180 and °F. SunFounder's `mix` layout, with labels, leaves the rows too close together, so picontrol uses its own (decisions.md, OLED note).
+- **On the tested Pi:** the display is at `0x3C` on `/dev/i2c-1`. picontrol's four pages show correctly, as do rotation 180 and °F. SunFounder's `mix` layout, with labels, leaves the rows too close together, so picontrol uses its own layout.
 
 ### RGB LEDs
 
@@ -202,7 +202,7 @@ What can be changed at runtime:
 
 **The HAT EEPROM loads the overlay**, not `config.txt`. The firmware log (`sudo vclog --msg`) shows `Loaded overlay 'bcm2712d0'`, then `Loaded overlay 'sunfounder-pironman5.dtbo'`, and only then the `config.txt` lines. The HAT overlay comes before `config.txt` is applied, and its name is logged with the `.dtbo` extension, unlike overlays from `config.txt`.
 
-So I2C and SPI are on because the overlay's `status = "okay"` fragments switch them on, even though `config.txt` enables neither. If the `.dtbo` file is removed, for example by uninstalling the SunFounder software, the firmware finds nothing to load for the HAT, and I2C and SPI are presumably gone after the next reboot. That is why picontrol's installer adds `dtparam=i2c_arm=on` and `dtparam=spi=on` to `config.txt` (D9). They are harmless alongside the overlay.
+So I2C and SPI are on because the overlay's `status = "okay"` fragments switch them on, even though `config.txt` enables neither. If the `.dtbo` file is removed, for example by uninstalling the SunFounder software, the firmware finds nothing to load for the HAT, and I2C and SPI are presumably gone after the next reboot. That is why picontrol's installer adds `dtparam=i2c_arm=on` and `dtparam=spi=on` to `config.txt`. They are harmless alongside the overlay.
 
 ### System stats
 

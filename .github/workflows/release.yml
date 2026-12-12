@@ -1,4 +1,4 @@
-# Builds and publishes a release when a vX.Y.Z tag is pushed (`just release X.Y.Z`, D13).
+# Builds and publishes a release when a vX.Y.Z tag is pushed (`just release X.Y.Z`).
 name: release
 
 on:

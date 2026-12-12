@@ -3,7 +3,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { mockBackend } from './mock/plugin.ts';
 
-// The built UI is embedded in the Go binary (D4). During `npm run dev`, a
+// The built UI is embedded in the Go binary. During `npm run dev`, a
 // mock backend answers /api, since the development Mac can't reach the Pi.
 export default defineConfig(({ command }) => ({
   base: './',
@@ -13,7 +13,7 @@ export default defineConfig(({ command }) => ({
     // npm run build puts dist/.gitkeep back: it is committed, so the Go
     // embed works without a UI build.
     emptyOutDir: true,
-    // The UI, and the API docs (Swagger UI, D15) as a page of their own.
+    // The UI, and the API docs (Swagger UI) as a page of their own.
     rollupOptions: {
       input: { index: 'index.html', 'api-docs': 'api-docs.html' },
     },

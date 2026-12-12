@@ -1,5 +1,5 @@
 // Package history keeps the last hour of status samples in memory, for the
-// charts in the web UI (D11). It is lost on restart.
+// charts in the web UI. It is lost on restart.
 package history
 
 import (

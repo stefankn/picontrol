@@ -16,7 +16,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (body !== undefined) {
     init.body = JSON.stringify(body);
   }
-  // The server (D6) wants a JSON content type on every write, bodiless or not.
+  // The server wants a JSON content type on every write, bodiless or not.
   if (method !== 'GET') {
     init.headers = { 'Content-Type': method === 'PATCH' ? 'application/merge-patch+json' : 'application/json' };
   }

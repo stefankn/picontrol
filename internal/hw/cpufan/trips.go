@@ -13,7 +13,7 @@ import (
 	"github.com/stefankn/picontrol/internal/hw/sysfs"
 )
 
-// The limits of a fan curve temperature, in °C (D5).
+// The limits of a fan curve temperature, in °C.
 const (
 	MinTripC = 30
 	MaxTripC = 90
@@ -141,7 +141,7 @@ func (f *Fan) tripPath(i int) string {
 
 // GrantTrips gives group gid write access to the temperature files of the
 // zone's active trip points, so a service that isn't root can set the fan
-// curve (D7). Other trip points, such as the critical one, are left as they
+// curve. Other trip points, such as the critical one, are left as they
 // are. sysfs resets the permissions at each boot, so the systemd unit does
 // this, as root, before every start. It returns the indexes it changed.
 func (f *Fan) GrantTrips(gid int) ([]int, error) {

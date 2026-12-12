@@ -1,5 +1,5 @@
 // The types the API sends, from api.gen.ts, which `just gen-types` generates
-// from internal/web/openapi.yaml (D15). Change the spec, not api.gen.ts.
+// from internal/web/openapi.yaml. Change the spec, not api.gen.ts.
 
 import type { components } from './api.gen';
 

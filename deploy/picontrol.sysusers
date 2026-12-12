@@ -1,4 +1,4 @@
-# The picontrol system user (D7). install.sh puts this file in
+# The picontrol system user. install.sh puts this file in
 # /etc/sysusers.d/picontrol.conf and runs systemd-sysusers.
 u picontrol - "picontrol service" /var/lib/picontrol /usr/sbin/nologin
 # The devices are root:<group>, mode 0660, on Raspberry Pi OS (research.md).

@@ -29,11 +29,11 @@ type Info struct {
 	HAT string `json:"hat"`
 	// FanLED and VibrationSwitch are what the HAT revision has; the config
 	// can override them.
-	FanLED          bool    `json:"fan_led"`
-	VibrationSwitch bool    `json:"vibration_switch"`
+	FanLED          bool `json:"fan_led"`
+	VibrationSwitch bool `json:"vibration_switch"`
 	// FanHystC is the kernel's hysteresis of each fan step's trip point, in
 	// step order: the fan steps down again that far below it. It is fixed
-	// at boot (D5). Empty if the trips can't be read or there aren't four.
+	// at boot. Empty if the trips can't be read or there aren't four.
 	FanHystC []float64 `json:"fan_hyst_c"`
 	Allowed  Allowed   `json:"allowed"`
 }
@@ -95,7 +95,7 @@ type Server struct {
 //go:embed placeholder.html
 var placeholder []byte
 
-// Handler returns the server's routes, behind the D6 guard. It is
+// Handler returns the server's routes, behind the guard. It is
 // exported for tests; Run uses it.
 func (s *Server) Handler() http.Handler {
 	if s.hub == nil {

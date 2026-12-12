@@ -20,7 +20,7 @@ import (
 const installedBinary = "/usr/local/bin/picontrol"
 
 // runUpdate installs the latest release, or the one given with -version,
-// by running its install.sh (D14). If that fails, it puts the binary it
+// by running its install.sh. If that fails, it puts the binary it
 // replaced back.
 func runUpdate(args []string) error {
 	flags := newFlagSet("update")

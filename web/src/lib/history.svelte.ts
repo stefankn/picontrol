@@ -20,7 +20,7 @@ function empty(): History {
 const columns = ['time', 'temperature_c', 'cpu_percent', 'memory_percent', 'fan_step', 'fan_rpm', 'case_fans_on'] as const;
 
 /**
- * The last hour of status samples (D11), in the API's shape: one array per
+ * The last hour of status samples, in the API's shape: one array per
  * value. It loads from GET /api/history on every WebSocket connect, then
  * grows by the status messages, so it costs one request per connect.
  */

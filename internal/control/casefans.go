@@ -37,7 +37,7 @@ func (c CaseFansConfig) hardware() CaseFansConfig {
 type Opener func(cfg CaseFansConfig) (fan, led gpio.Line, err error)
 
 // CaseFans switches the case fans on when the CPU fan's step reaches the
-// configured mode (D5). The kernel sets the step from the fan curve.
+// configured mode. The kernel sets the step from the fan curve.
 //
 // The fans fail on: they start on, stay on while the step can't be read,
 // and are switched on when Run returns.

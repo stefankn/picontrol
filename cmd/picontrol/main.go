@@ -145,7 +145,7 @@ func run(configPath, stateDir string) error {
 	power := control.NewPower(display)
 	wg.Go(func() { control.NewButton(display, power).Run(ctx, store) })
 
-	// Looks up the latest release while updates.check is on (D14).
+	// Looks up the latest release while updates.check is on.
 	checker := &update.Checker{Client: &update.Client{UserAgent: "picontrol/" + version}, Current: version}
 	go checker.Run(ctx, config.Watch(ctx, store, func(c config.Config) bool { return c.Updates.Check }))
 
@@ -257,7 +257,7 @@ func logHardware(cfg config.Config) (hat.Info, *cpufan.Fan) {
 }
 
 // startFanCurve writes the config's fan curve to the kernel's trip points
-// now and after every change to it (D5). The kernel does the control, so
+// now and after every change to it. The kernel does the control, so
 // nothing needs undoing when picontrol stops. Failures are logged; the
 // kernel then keeps the curve it had.
 func startFanCurve(ctx context.Context, store *config.Store, fan *cpufan.Fan, stateDir string) {
@@ -282,7 +282,7 @@ func startFanCurve(ctx context.Context, store *config.Store, fan *cpufan.Fan, st
 			err := fan.SetCurve(curve)
 			switch {
 			case errors.Is(err, fs.ErrPermission):
-				slog.Warn("writing the fan curve needs write access to the trip points (run as root, or see D7)", "err", err)
+				slog.Warn("writing the fan curve needs write access to the trip points (run as root, or as the installed service)", "err", err)
 			case err != nil:
 				slog.Warn("writing the fan curve failed", "err", err)
 			default:

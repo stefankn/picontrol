@@ -1,5 +1,5 @@
 // Package update finds picontrol's releases on GitHub, downloads one,
-// checks it against its SHA256SUMS and unpacks it (D14). Installing the
+// checks it against its SHA256SUMS and unpacks it. Installing the
 // unpacked release is up to the caller, which runs its install.sh.
 package update
 
@@ -26,7 +26,7 @@ import (
 // DefaultAPI is the GitHub API base URL of picontrol's repository.
 const DefaultAPI = "https://api.github.com/repos/stefankn/picontrol"
 
-// SumsName is the checksum file published with every release (D13).
+// SumsName is the checksum file published with every release.
 const SumsName = "SHA256SUMS"
 
 // ErrNotFound is returned when GitHub has no such release.

@@ -10,7 +10,7 @@ class Live {
   status = $state<Status | null>(null);
   config = $state<Config | null>(null);
   info = $state<Info | null>(null);
-  /** The last lookup of the latest release (D14). */
+  /** The last lookup of the latest release. */
   update = $state<UpdateState | null>(null);
   connected = $state(false);
   /** Set by the System screen while picontrol or the Pi restarts. */

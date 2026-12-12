@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs or updates picontrol on a Raspberry Pi 5 in a Pironman 5 case
-# (D7, D9). Run it as root from the unpacked release:
+# Installs or updates picontrol on a Raspberry Pi 5 in a Pironman 5 case.
+# Run it as root from the unpacked release:
 #
 #   sudo ./install.sh
 #
@@ -51,7 +51,7 @@ install -m 0644 "$deploy/picontrol.service" /etc/systemd/system/picontrol.servic
 systemctl daemon-reload
 
 # I2C (OLED) and SPI (LEDs) are on today because the HAT EEPROM loads
-# SunFounder's overlay. These lines keep them on without it (D9).
+# SunFounder's overlay. These lines keep them on without it.
 config_txt=/boot/firmware/config.txt
 [[ -f $config_txt ]] || config_txt=/boot/config.txt
 if [[ -f $config_txt ]]; then

@@ -1,18 +1,18 @@
-# picontrol: the Pironman 5 OLED, RGB LEDs, fans and power button (D7).
+# picontrol: the Pironman 5 OLED, RGB LEDs, fans and power button.
 # install.sh puts this file in /etc/systemd/system/.
 
 [Unit]
 Description=picontrol, Pironman 5 case control
 Documentation=https://github.com/stefankn/picontrol
 After=network.target
-# Both drive the same SPI bus, GPIO line, OLED and power button (D9).
+# Both drive the same SPI bus, GPIO line, OLED and power button.
 Conflicts=pironman5.service
 
 [Service]
 Type=simple
 User=picontrol
 Group=picontrol
-# /var/lib/picontrol: the trip points the kernel had at boot (D5).
+# /var/lib/picontrol: the trip points the kernel had at boot.
 StateDirectory=picontrol
 # As root ("+"), outside the sandbox: let the picontrol group write the
 # active trip points, which sysfs resets at boot. A failure ("-") doesn't

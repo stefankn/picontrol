@@ -24,7 +24,7 @@ type State struct {
 }
 
 // Checker looks up the latest release in the background, so that asking
-// for it never waits on GitHub (D14).
+// for it never waits on GitHub.
 type Checker struct {
 	Client  *Client
 	Current string

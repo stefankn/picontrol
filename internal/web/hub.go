@@ -22,8 +22,8 @@ type message struct {
 	Config *config.Config `json:"config,omitempty"`
 }
 
-// hub samples the status every Interval, keeps the latest and the last hour
-// (D11), and sends each sample and every config change to the WebSocket
+// hub samples the status every Interval, keeps the latest and the last hour,
+// and sends each sample and every config change to the WebSocket
 // clients.
 type hub struct {
 	collect  func() Status

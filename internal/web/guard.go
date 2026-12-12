@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// guard protects the API from other web pages the owner's browser opens
-// (D6). There is no login, so it checks where requests come from:
+// guard protects the API from other web pages the owner's browser opens.
+// There is no login, so it checks where requests come from:
 //
 //   - The Host header must be an IP address, localhost, the Pi's hostname
 //     or <hostname>.local. A page on another domain that points its own

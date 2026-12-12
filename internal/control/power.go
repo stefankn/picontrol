@@ -52,7 +52,7 @@ func (p *Power) Do(action string) error {
 		if err := p.Exec(ctx, action); err != nil {
 			attrs := []any{"action", action, "err", err}
 			if os.Geteuid() != 0 {
-				attrs = append(attrs, "hint", "picontrol isn't root; it needs the polkit rule for logind's power-off and reboot (D7)")
+				attrs = append(attrs, "hint", "picontrol isn't root; it needs the polkit rule for logind's power-off and reboot")
 			}
 			slog.Error("power action failed", attrs...)
 			p.OLED.Wake() // take down the power off screen
