@@ -176,6 +176,17 @@ func TestConfigRoutes(t *testing.T) {
 	if code != 400 || !strings.Contains(body, `"path":"leds.brightness"`) {
 		t.Errorf("invalid value: %d %s", code, body)
 	}
+	code, body = r.do("PATCH", "/api/config", `{"oled": {"pages": ["custom:home"], "custom_pages": {"home": {"elements": [
+		{"type": "text", "x": 64, "y": 0, "size": 14, "align": "center", "text": "{hostname}"},
+		{"type": "bar", "x": 0, "y": 52, "w": 128, "h": 8, "value": "disk:sda"}]}}}}`)
+	if code != 200 || json.Unmarshal([]byte(body), &cfg) != nil || len(cfg.OLED.CustomPages["home"].Elements) != 2 {
+		t.Errorf("custom page: %d %s", code, body)
+	}
+	code, body = r.do("PATCH", "/api/config", `{"oled": {"pages": ["mix"], "custom_pages": {"home": null}}}`)
+	cfg = config.Config{} // Unmarshal would keep the old map's entries
+	if code != 200 || json.Unmarshal([]byte(body), &cfg) != nil || len(cfg.OLED.CustomPages) != 0 {
+		t.Errorf("custom page deleted: %d %s", code, body)
+	}
 	if code, body = r.do("PATCH", "/api/config", `not json`); code != 400 || !strings.Contains(body, "JSON object") {
 		t.Errorf("broken JSON: %d %s", code, body)
 	}

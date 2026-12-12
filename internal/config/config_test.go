@@ -2,9 +2,57 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
+
+// withPage adds a custom page to c.
+func withPage(c *Config, name string, els ...OLEDElement) {
+	c.OLED.CustomPages[name] = OLEDCustomPage{Elements: els}
+}
+
+func TestValidCustomPage(t *testing.T) {
+	c := Default()
+	withPage(&c, "home",
+		OLEDElement{Type: "text", X: 64, Size: 14, Align: "center", Text: "{hostname} {{x}} {disk:sda}"},
+		OLEDElement{Type: "icon", Y: 22, Icon: "cpu_small"},
+		OLEDElement{Type: "bar", Y: 52, W: 128, H: 8, Value: "disk:nvme0n1"},
+		OLEDElement{Type: "line", Y: 19, X2: 127, Y2: 19},
+		OLEDElement{Type: "rect", X: 100, Y: 22, W: 28, H: 42, Fill: true},
+	)
+	c.OLED.Pages = append(c.OLED.Pages, "custom:home")
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestParseText(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want []TextPart
+		err  bool
+	}{
+		{"", nil, false},
+		{"plain", []TextPart{{Literal: "plain"}}, false},
+		{"CPU {cpu}!", []TextPart{{Literal: "CPU "}, {Name: "cpu"}, {Literal: "!"}}, false},
+		{"{temp}{mem}", []TextPart{{Name: "temp"}, {Name: "mem"}}, false},
+		{"{{cpu}} }}", []TextPart{{Literal: "{cpu} }"}}, false},
+		{"{disk:sda} {disk}", []TextPart{{Name: "disk", Arg: "sda"}, {Literal: " "}, {Name: "disk"}}, false},
+		{"{weather}", nil, true},
+		{"{cpu", nil, true},
+		{"cpu}", nil, true},
+		{"{cpu:0}", nil, true},
+		{"{disk:}", nil, true},
+		{"{}", nil, true},
+	} {
+		got, err := ParseText(tc.in)
+		if (err != nil) != tc.err || !slices.Equal(got, tc.want) {
+			t.Errorf("ParseText(%q) = %v, %v; want %v, error %v", tc.in, got, err, tc.want, tc.err)
+		}
+	}
+}
 
 func TestDefaultIsValid(t *testing.T) {
 	if err := Default().Validate(); err != nil {
@@ -39,6 +87,47 @@ func TestValidateRejects(t *testing.T) {
 		{"i2c address", func(c *Config) { c.OLED.Address = 0x80 }, []string{"oled.address"}},
 		{"temperature unit", func(c *Config) { c.TemperatureUnit = "K" }, []string{"temperature_unit"}},
 		{"several", func(c *Config) { c.OLED.Rotation = 1; c.LEDs.Speed = -1 }, []string{"leds.speed", "oled.rotation"}},
+		{"missing custom page", func(c *Config) { c.OLED.Pages = []string{"custom:home"} }, []string{"oled.pages[0]"}},
+		{"duplicate custom page", func(c *Config) {
+			withPage(c, "home")
+			c.OLED.Pages = []string{"custom:home", "custom:home"}
+		}, []string{"oled.pages[1]"}},
+		{"custom page name", func(c *Config) { withPage(c, "Home Page") }, []string{"oled.custom_pages.Home Page"}},
+		{"too many custom pages", func(c *Config) {
+			for i := range MaxCustomPages + 1 {
+				withPage(c, fmt.Sprint("p", i))
+			}
+		}, []string{"oled.custom_pages"}},
+		{"too many elements", func(c *Config) {
+			withPage(c, "home", slices.Repeat([]OLEDElement{{Type: "line"}}, MaxPageElements+1)...)
+		}, []string{"oled.custom_pages.home.elements"}},
+		{"element type", func(c *Config) { withPage(c, "home", OLEDElement{Type: "circle"}) }, []string{"oled.custom_pages.home.elements[0].type"}},
+		{"field of another type", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "text", Size: 14, Icon: "cpu", W: 3})
+		}, []string{"oled.custom_pages.home.elements[0].w", "oled.custom_pages.home.elements[0].icon"}},
+		{"off screen", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "line", X: 128, Y: -1, X2: 200})
+		}, []string{"oled.custom_pages.home.elements[0].x", "oled.custom_pages.home.elements[0].y", "oled.custom_pages.home.elements[0].x2"}},
+		{"text size", func(c *Config) { withPage(c, "home", OLEDElement{Type: "text"}) }, []string{"oled.custom_pages.home.elements[0].size"}},
+		{"text align", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "text", Size: 12, Align: "middle"})
+		}, []string{"oled.custom_pages.home.elements[0].align"}},
+		{"unknown placeholder", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "text", Size: 12, Text: "{weather}"})
+		}, []string{"oled.custom_pages.home.elements[0].text"}},
+		{"text too long", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "text", Size: 12, Text: strings.Repeat("a", MaxTextLength+1)})
+		}, []string{"oled.custom_pages.home.elements[0].text"}},
+		{"icon", func(c *Config) { withPage(c, "home", OLEDElement{Type: "icon", Icon: "rocket"}) }, []string{"oled.custom_pages.home.elements[0].icon"}},
+		{"bar value", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "bar", W: 10, H: 3, Value: "temp"}, OLEDElement{Type: "bar", W: 10, H: 3, Value: "disk:"})
+		}, []string{"oled.custom_pages.home.elements[0].value", "oled.custom_pages.home.elements[1].value"}},
+		{"bar too thin", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "bar", W: 10, H: 2, Value: "cpu"})
+		}, []string{"oled.custom_pages.home.elements[0].h"}},
+		{"rect past the edge", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "rect", X: 100, Y: 60, W: 29, H: 4})
+		}, []string{"oled.custom_pages.home.elements[0].w"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

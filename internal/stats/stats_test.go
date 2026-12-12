@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, root, name, content string) {
@@ -124,5 +125,17 @@ tmpfs /run tmpfs rw 0 0
 	}
 	if !slices.Equal(gotShort, want) {
 		t.Errorf("Disks = %+v\nwant    %+v", gotShort, want)
+	}
+}
+
+func TestUptime(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "proc/uptime", "93784.52 350000.10\n")
+	if d, err := ReadUptime(root); err != nil || d != 93784520*time.Millisecond {
+		t.Errorf("ReadUptime = %v, %v", d, err)
+	}
+	write(t, root, "proc/uptime", "\n")
+	if _, err := ReadUptime(root); err == nil {
+		t.Error("empty file: no error")
 	}
 }

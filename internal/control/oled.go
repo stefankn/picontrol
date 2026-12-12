@@ -4,6 +4,8 @@ import (
 	"context"
 	"image"
 	"log/slog"
+	"os"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -31,6 +33,7 @@ type oledSettings struct {
 	Sleep      time.Duration // 0: never
 	Scroll     time.Duration
 	Pages      []string
+	Custom     map[string]config.OLEDCustomPage
 	Bus, Addr  int
 	Fahrenheit bool
 }
@@ -115,6 +118,7 @@ func (o *OLED) Run(ctx context.Context, store *config.Store) {
 			Sleep:      time.Duration(c.OLED.SleepTimeoutS) * time.Second,
 			Scroll:     time.Duration(c.OLED.ScrollIntervalS) * time.Second,
 			Pages:      slices.Clone(c.OLED.Pages),
+			Custom:     c.OLED.CustomPages, // c is a copy already
 			Bus:        c.OLED.I2CBus,
 			Addr:       c.OLED.Address,
 			Fahrenheit: c.TemperatureUnit == "F",
@@ -174,6 +178,8 @@ func (r *oledRunner) apply(cfg oledSettings, now time.Time) {
 		}
 		r.pageStart = now
 		r.wake(now)
+	} else if !reflect.DeepEqual(cfg.Custom, old.Custom) {
+		r.wake(now) // show the change
 	}
 	if cfg.Enable != old.Enable {
 		slog.Info("OLED " + map[bool]string{true: "enabled", false: "disabled"}[cfg.Enable])
@@ -282,7 +288,7 @@ func (r *oledRunner) step(now time.Time) {
 	case len(r.cfg.Pages) == 0:
 		return
 	default:
-		opt := oled.Options{Fahrenheit: r.cfg.Fahrenheit, Scroll: r.cfg.Scroll}
+		opt := oled.Options{Fahrenheit: r.cfg.Fahrenheit, Scroll: r.cfg.Scroll, Custom: r.cfg.Custom}
 		img = oled.Render(r.cfg.Pages[r.page], r.o.Sample(), opt, now.Sub(r.pageStart))
 	}
 	if err := r.display.Show(img); err != nil {
@@ -334,6 +340,10 @@ type Sampler struct {
 	cpu  *stats.CPU
 	fan  *cpufan.Fan // nil without a thermal zone
 
+	// hostname is read once: the service's sandbox (ProtectHostname) keeps
+	// the name it started with.
+	hostname string
+
 	slowAt time.Time
 	ips    []stats.IP
 	disks  []stats.Disk
@@ -341,12 +351,17 @@ type Sampler struct {
 
 // NewSampler reads from root ("/" outside tests); fan may be nil.
 func NewSampler(root string, fan *cpufan.Fan) *Sampler {
-	return &Sampler{root: root, cpu: stats.NewCPU(root), fan: fan}
+	host, _ := os.Hostname()
+	return &Sampler{root: root, cpu: stats.NewCPU(root), fan: fan, hostname: host}
 }
 
 // Sample returns the current figures; any that can't be read are missing.
 func (s *Sampler) Sample() oled.Snapshot {
 	snap := oled.Unknown()
+	snap.Hostname, snap.Now = s.hostname, time.Now()
+	if d, err := stats.ReadUptime(s.root); err == nil {
+		snap.Uptime = d
+	}
 	if p, err := s.cpu.Percent(); err == nil {
 		snap.CPUPercent = p
 	}

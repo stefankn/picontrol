@@ -35,6 +35,7 @@ function defaults(): Obj {
       pages: ['mix', 'performance', 'ips', 'disk'],
       i2c_bus: 1,
       address: 0x3c,
+      custom_pages: {},
     },
     button: {
       enable: true,
@@ -103,6 +104,13 @@ function validate(c: any): { path: string; message: string }[] {
   range('oled.sleep_timeout_s', c.oled.sleep_timeout_s, 0, 3600);
   if (!(c.oled.scroll_interval_s >= 1)) add('oled.scroll_interval_s', 'must be at least 1');
   if (!c.oled.pages.length) add('oled.pages', 'must list at least one page');
+  c.oled.pages.forEach((p: string, i: number) => {
+    const path = `oled.pages[${i}]`;
+    if (p.startsWith('custom:')) {
+      if (!(p.slice('custom:'.length) in c.oled.custom_pages)) add(path, "names a custom page that doesn't exist");
+    } else if (!allowed.oled_pages.includes(p)) add(path, 'must be one of ' + allowed.oled_pages.join(', ') + ', or custom:<name>');
+    else if (c.oled.pages.indexOf(p) < i) add(path, 'is listed twice');
+  });
   for (const [g, a] of Object.entries(c.button.actions)) {
     if (!allowed.button_actions.includes(a as string)) add('button.actions.' + g, 'must be one of ' + allowed.button_actions.join(', '));
   }
@@ -111,6 +119,17 @@ function validate(c: any): { path: string; message: string }[] {
 
 export function mockBackend(): Plugin {
   let config = defaults();
+  // A custom page, as if one had been added through the API.
+  (config.oled as any).custom_pages = {
+    home: {
+      elements: [
+        { type: 'text', x: 64, y: 0, size: 14, align: 'center', text: '{hostname}' },
+        { type: 'line', x: 0, y: 19, x2: 127, y2: 19 },
+        { type: 'text', x: 0, y: 26, size: 14, text: '{cpu}  {temp}' },
+        { type: 'bar', x: 0, y: 52, w: 128, h: 8, value: 'mem' },
+      ],
+    },
+  };
   let temp = 48;
   let cpu = 10;
   let down = 0; // ms timestamp until which the mock pretends to be restarting

@@ -28,7 +28,7 @@ While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl 
   - `ssd1306`: the OLED over raw i2c-dev;
   - `evdev`: the power button, raw evdev with an exclusive grab.
 - `internal/control`: case fans (follow the fan step, fail on), the seven LED effects with SunFounder's timing, OLED paging, sleep and wake, button gestures (click, double click, long press) and their actions, power-off and reboot (`power.go`, shared by the button and the API).
-- `internal/oled`: the four pages (`mix`, `performance`, `ips`, `disk`), own icons, Go Medium font. Golden ASCII tests: `go test ./internal/oled -update` rewrites them.
+- `internal/oled`: the four built-in pages (`mix`, `performance`, `ips`, `disk`) and custom pages from `oled.custom_pages` (`custom.go`: elements and placeholders, parsed by `config.ParseText`), own icons, Go Medium font. Golden ASCII tests: `go test ./internal/oled -update` rewrites them.
 - `internal/stats`: CPU, memory, IPs and disks from `/proc` and `/sys`.
 - `internal/history`: the last hour of status samples in memory, for `GET /api/history` and the charts.
 - `internal/update`: `picontrol update` (download, checksum, run the release's `install.sh`, roll back the binary on failure) and `update.Checker`, which looks for new releases for the web UI.
@@ -43,6 +43,7 @@ While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl 
 - Reinstall, and `uninstall.sh`.
 - The rollback of `picontrol update` after a failed `install.sh`, and `-version` to go back to an older release.
 - The history charts, and the "Check now" button.
+- Custom OLED pages on the real display.
 
 ## Building and checking
 

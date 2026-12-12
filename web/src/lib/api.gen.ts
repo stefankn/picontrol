@@ -260,7 +260,8 @@ export interface components {
             temperature_units: components["schemas"]["TemperatureUnit"][];
             led_styles: components["schemas"]["LEDStyle"][];
             oled_rotations: components["schemas"]["OLEDRotation"][];
-            oled_pages: components["schemas"]["OLEDPage"][];
+            /** @description The built-in pages; custom pages are added as `custom:<name>`. */
+            oled_pages: components["schemas"]["OLEDBuiltinPage"][];
             button_gestures: components["schemas"]["ButtonGesture"][];
             button_actions: components["schemas"]["ButtonAction"][];
         };
@@ -271,7 +272,55 @@ export interface components {
         /** @enum {integer} */
         OLEDRotation: 0 | 180;
         /** @enum {string} */
-        OLEDPage: "mix" | "performance" | "ips" | "disk";
+        OLEDBuiltinPage: "mix" | "performance" | "ips" | "disk";
+        /**
+         * @description A built-in page, or `custom:<name>` for a page in `oled.custom_pages`.
+         * @example mix
+         * @example custom:home
+         */
+        OLEDPage: string;
+        /** @description A page drawn from elements, in order, on the 128×64 screen. */
+        OLEDCustomPage: {
+            elements: components["schemas"]["OLEDElement"][];
+        };
+        /** @description One thing drawn on a custom page. `type` says which other fields it uses; any other field must be left out. Fields left out are 0. Every point must be on the screen, and bars and rects must fit on it. */
+        OLEDElement: {
+            /** @enum {string} */
+            type: "text" | "icon" | "bar" | "line" | "rect";
+            /** @description The left edge; for text, the point `align` refers to; for a line, its start. */
+            x: number;
+            /** @description The top; for text, the top of the capital letters. */
+            y: number;
+            /** @description line: where it ends. */
+            x2?: number;
+            /** @description line: where it ends. */
+            y2?: number;
+            /** @description bar (at least 3), rect: the width. */
+            w?: number;
+            /** @description bar (at least 3), rect: the height. */
+            h?: number;
+            /** @description text: the height in pixels. Required. */
+            size?: number;
+            /**
+             * @description text: which part of the text is at x. Left when left out.
+             * @enum {string}
+             */
+            align?: "left" | "center" | "right";
+            /**
+             * @description text: what to show. Placeholders in braces show live values: {cpu}, {temp}, {mem} (percentages and the temperature in `temperature_unit`), {mem_used}, {fan_rpm}, {ip} (each IP in turn, every `scroll_interval_s`), {hostname}, {uptime}, {time} (15:04), {date} (2006-01-02), {disk} (the root disk's use) and {disk:<name>}, such as {disk:sda}. A value that isn't known shows "--". Write {{ and }} for braces.
+             * @example CPU {cpu}  {temp}
+             */
+            text?: string;
+            /**
+             * @description icon: which one. The first four are 24 px, the others 20 px.
+             * @enum {string}
+             */
+            icon?: "cpu" | "temp" | "ram" | "fan" | "lan" | "wifi" | "error" | "power" | "sd" | "nvme" | "usb" | "cpu_small" | "temp_small" | "ram_small";
+            /** @description bar: the percentage it shows: cpu, mem, disk (the root disk) or disk:<name>. */
+            value?: string;
+            /** @description rect: filled instead of outlined. */
+            fill?: boolean;
+        };
         /** @enum {string} */
         ButtonGesture: "click" | "double_click" | "long_press" | "long_press_released";
         /** @enum {string} */
@@ -346,6 +395,10 @@ export interface components {
                 i2c_bus: number;
                 /** @description 7-bit I2C address. */
                 address: number;
+                /** @description The user's own pages by name, shown when `pages` lists them as `custom:<name>`. In a PATCH, a page given replaces the old one whole, and null deletes it. */
+                custom_pages: {
+                    [key: string]: components["schemas"]["OLEDCustomPage"];
+                };
             };
             button: {
                 enable: boolean;

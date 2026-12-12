@@ -299,12 +299,22 @@ func TestPatch(t *testing.T) {
 		{"pointer set and reset", `{"hardware": {"fan_led": true, "vibration_switch": null}}`,
 			func(c *Config) { on := true; c.Hardware.FanLED = &on; c.Hardware.VibrationSwitch = nil }},
 		{"empty patch", `{}`, func(*Config) {}},
+		{"custom page added", `{"oled": {"pages": ["mix", "custom:home"], "custom_pages": {"home": {"elements": [
+				{"type": "text", "x": 0, "y": 0, "size": 14, "text": "{cpu}"}]}}}}`,
+			func(c *Config) {
+				c.OLED.Pages = []string{"mix", "custom:home"}
+				c.OLED.CustomPages["home"] = OLEDCustomPage{Elements: []OLEDElement{{Type: "text", Size: 14, Text: "{cpu}"}}}
+			}},
+		{"custom page replaced", `{"oled": {"custom_pages": {"old": {"elements": []}}}}`,
+			func(c *Config) { c.OLED.CustomPages["old"] = OLEDCustomPage{Elements: []OLEDElement{}} }},
+		{"custom page deleted", `{"oled": {"custom_pages": {"old": null}}}`,
+			func(c *Config) { delete(c.OLED.CustomPages, "old") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := tempPath(t)
 			// Start away from the defaults, so null visibly restores them.
-			writeFile(t, path, `{"oled": {"rotation": 180}, "button": {"actions": {"double_click": "none"}},
-				"hardware": {"vibration_switch": false}}`)
+			writeFile(t, path, `{"oled": {"rotation": 180, "custom_pages": {"old": {"elements": [{"type": "icon", "x": 1, "y": 2, "icon": "fan"}]}}},
+				"button": {"actions": {"double_click": "none"}}, "hardware": {"vibration_switch": false}}`)
 			s, err := Load(path)
 			if err != nil {
 				t.Fatal(err)
@@ -345,6 +355,11 @@ func TestPatchRejects(t *testing.T) {
 		{"fraction for an int", `{"leds": {"brightness": 50.5}}`, []string{"leds.brightness"}},
 		{"invalid value", `{"leds": {"brightness": 500}, "oled": {"rotation": 90}}`, []string{"leds.brightness", "oled.rotation"}},
 		{"section replaced by a value", `{"leds": 5}`, []string{"leds"}},
+		{"unknown keys in a custom page", `{"oled": {"custom_pages": {"home": {"colour": 1, "elements": [
+				{"type": "text", "x": 0, "y": 0, "size": 14}, {"type": "text", "x": 0, "y": 0, "szie": 14}]}}}}`,
+			[]string{"oled.custom_pages.home.colour", "oled.custom_pages.home.elements[1].szie"}},
+		{"invalid custom page", `{"oled": {"custom_pages": {"home": {"elements": [{"type": "text", "x": 0, "y": 0, "size": 40}]}}}}`,
+			[]string{"oled.custom_pages.home.elements[0].size"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := tempPath(t)

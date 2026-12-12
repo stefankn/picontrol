@@ -3,9 +3,11 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 )
 
 // toMap converts c to the generic form encoding/json uses for objects.
@@ -23,20 +25,52 @@ func toMap(c Config) (map[string]any, error) {
 
 // mergeKnown returns raw with every key from known written over it. Keys
 // that only raw has (ones picontrol doesn't know) are kept, at every level
-// of nesting. Neither argument is modified.
+// of nesting, except inside open maps, which known replaces whole so that
+// deleted entries stay deleted. Neither argument is modified.
 func mergeKnown(raw, known map[string]any) map[string]any {
+	return mergeKnownAt(raw, known, "")
+}
+
+func mergeKnownAt(raw, known map[string]any, prefix string) map[string]any {
 	out := make(map[string]any, len(raw)+len(known))
 	maps.Copy(out, raw)
 	for k, kv := range known {
+		path := joinPath(prefix, k)
 		rawObj, rawIsObj := out[k].(map[string]any)
 		knownObj, knownIsObj := kv.(map[string]any)
-		if rawIsObj && knownIsObj {
-			out[k] = mergeKnown(rawObj, knownObj)
+		if rawIsObj && knownIsObj && openMaps[path] == nil {
+			out[k] = mergeKnownAt(rawObj, knownObj, path)
 		} else {
 			out[k] = kv
 		}
 	}
 	return out
+}
+
+// openMaps are the objects whose keys are names the user picks, by path,
+// with the fields allowed in each entry.
+var openMaps = map[string]map[string]any{
+	"oled.custom_pages": {"elements": []any{fieldsOf(reflect.TypeFor[OLEDElement]())}},
+}
+
+// fieldsOf returns an object with a key for each JSON field of struct t,
+// for unknownKeys.
+func fieldsOf(t reflect.Type) map[string]any {
+	m := map[string]any{}
+	for f := range t.Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if f.IsExported() && name != "-" {
+			m[name] = nil
+		}
+	}
+	return m
+}
+
+func joinPath(prefix, k string) string {
+	if prefix == "" {
+		return k
+	}
+	return prefix + "." + k
 }
 
 // applyPatch returns target with patch applied as a JSON merge patch
@@ -63,26 +97,62 @@ func applyPatch(target, patch map[string]any) map[string]any {
 }
 
 // unknownKeys returns a FieldError for each key in patch that known lacks,
-// looking inside objects that both have. prefix is the path so far.
+// looking inside objects that both have. In an open map, any name is
+// allowed and each entry is checked against the map's fields; in a list of
+// objects, each object is checked against known's first item. prefix is
+// the path so far.
 func unknownKeys(known, patch map[string]any, prefix string) ValidationErrors {
 	var errs ValidationErrors
 	for _, k := range slices.Sorted(maps.Keys(patch)) {
-		path := k
-		if prefix != "" {
-			path = prefix + "." + k
+		path := joinPath(prefix, k)
+		if entry := openMaps[path]; entry != nil {
+			if po, ok := patch[k].(map[string]any); ok {
+				for _, name := range slices.Sorted(maps.Keys(po)) {
+					errs = append(errs, unknownIn(entry, po[name], path+"."+name)...)
+				}
+			}
+			continue
 		}
 		kv, ok := known[k]
 		if !ok {
 			errs = append(errs, FieldError{Path: path, Message: "unknown key"})
 			continue
 		}
-		ko, kIsObj := kv.(map[string]any)
-		po, pIsObj := patch[k].(map[string]any)
-		if kIsObj && pIsObj {
-			errs = append(errs, unknownKeys(ko, po, path)...)
-		}
+		errs = append(errs, unknownIn(kv, patch[k], path)...)
 	}
 	return errs
+}
+
+// unknownIn checks patch value pv against known value kv.
+func unknownIn(kv, pv any, path string) ValidationErrors {
+	switch kv := kv.(type) {
+	case map[string]any:
+		if po, ok := pv.(map[string]any); ok {
+			return unknownKeys(kv, po, path)
+		}
+	case []any:
+		ko, kIsObj := firstObject(kv)
+		pl, pIsList := pv.([]any)
+		if !kIsObj || !pIsList {
+			return nil
+		}
+		var errs ValidationErrors
+		for i, item := range pl {
+			if po, ok := item.(map[string]any); ok {
+				errs = append(errs, unknownKeys(ko, po, fmt.Sprintf("%s[%d]", path, i))...)
+			}
+		}
+		return errs
+	}
+	return nil
+}
+
+func firstObject(l []any) (map[string]any, bool) {
+	if len(l) == 0 {
+		return nil, false
+	}
+	o, ok := l[0].(map[string]any)
+	return o, ok
 }
 
 // typeError turns a JSON type mismatch into a FieldError on the field's

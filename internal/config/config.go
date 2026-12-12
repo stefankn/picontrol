@@ -77,6 +77,44 @@ type OLED struct {
 	Pages           []string `json:"pages"`
 	I2CBus          int      `json:"i2c_bus"`
 	Address         int      `json:"address"`
+	// CustomPages are the user's own pages by name; Pages shows one as
+	// "custom:<name>".
+	CustomPages map[string]OLEDCustomPage `json:"custom_pages"`
+}
+
+// OLEDCustomPage is a page drawn from elements, in order.
+type OLEDCustomPage struct {
+	Elements []OLEDElement `json:"elements"`
+}
+
+// OLEDElement is one thing drawn on a custom page. Type says which of the
+// other fields it uses; validate.go has the rules. Fields left out are 0.
+type OLEDElement struct {
+	// Type is "text", "icon", "bar", "line" or "rect".
+	Type string `json:"type"`
+	// X and Y are the top left corner; for text, Y is the top of the
+	// capital letters and X depends on Align; for a line, its start.
+	X int `json:"x"`
+	Y int `json:"y"`
+	// X2 and Y2 are where a line ends.
+	X2 int `json:"x2,omitempty"`
+	Y2 int `json:"y2,omitempty"`
+	// W and H are the size of a bar or rect.
+	W int `json:"w,omitempty"`
+	H int `json:"h,omitempty"`
+	// Size is the text's height in pixels.
+	Size int `json:"size,omitempty"`
+	// Align is "left" (also when empty), "center" or "right": which part
+	// of the text is at X.
+	Align string `json:"align,omitempty"`
+	// Text may hold placeholders such as {cpu}; see ParseText.
+	Text string `json:"text,omitempty"`
+	// Icon is one of OLEDIcons.
+	Icon string `json:"icon,omitempty"`
+	// Value is what a bar shows: "cpu", "mem", "disk" or "disk:<name>".
+	Value string `json:"value,omitempty"`
+	// Fill fills a rect instead of drawing its outline.
+	Fill bool `json:"fill,omitempty"`
 }
 
 // Button configures the power button.
@@ -93,8 +131,21 @@ var (
 	LEDStyles        = []string{"solid", "breathing", "flow", "flow_reverse", "rainbow", "rainbow_reverse", "hue_cycle"}
 	// OLEDRotations has no 90 or 270: the 128×64 screen would need portrait
 	// layouts, and SunFounder's driver only turns it by 180° too.
-	OLEDRotations  = []int{0, 180}
-	OLEDPages      = []string{"mix", "performance", "ips", "disk"}
+	OLEDRotations = []int{0, 180}
+	OLEDPages     = []string{"mix", "performance", "ips", "disk"}
+	// OLEDCustomPrefix starts a custom page's entry in Pages.
+	OLEDCustomPrefix = "custom:"
+	OLEDElementTypes = []string{"text", "icon", "bar", "line", "rect"}
+	OLEDTextAligns   = []string{"", "left", "center", "right"}
+	OLEDIcons        = []string{
+		"cpu", "temp", "ram", "fan", // 24 px
+		"lan", "wifi", "error", "power", "sd", "nvme", "usb", "cpu_small", "temp_small", "ram_small", // 20 px
+	}
+	// OLEDPlaceholders may appear in braces in a text element. Only "disk"
+	// takes an argument, a disk's name: {disk:sda}.
+	OLEDPlaceholders = []string{"cpu", "temp", "mem", "mem_used", "fan_rpm", "ip", "hostname", "uptime", "time", "date", "disk"}
+	// OLEDBarValues are what a bar can show, besides "disk:<name>".
+	OLEDBarValues  = []string{"cpu", "mem", "disk"}
 	ButtonGestures = []string{"click", "double_click", "long_press", "long_press_released"}
 	ButtonActions  = []string{"none", "oled_next", "oled_prev", "show_shutdown_screen", "shutdown", "reboot"}
 )
@@ -108,6 +159,16 @@ func (c Config) Clone() Config {
 	}
 	if c.OLED.Pages != nil {
 		c.OLED.Pages = append([]string{}, c.OLED.Pages...)
+	}
+	if c.OLED.CustomPages != nil {
+		pages := make(map[string]OLEDCustomPage, len(c.OLED.CustomPages))
+		for name, p := range c.OLED.CustomPages {
+			if p.Elements != nil {
+				p.Elements = append([]OLEDElement{}, p.Elements...)
+			}
+			pages[name] = p
+		}
+		c.OLED.CustomPages = pages
 	}
 	c.Button.Actions = maps.Clone(c.Button.Actions)
 	return c

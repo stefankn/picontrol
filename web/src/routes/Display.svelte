@@ -15,10 +15,25 @@
     disk: ['Disks', 'The use of each disk, three at a time'],
   };
 
+  // Custom pages are made through the API for now; they are listed here as
+  // custom:<name>.
+  const CUSTOM = 'custom:';
+  const customIds = $derived(Object.keys(oled.custom_pages).map((name) => CUSTOM + name));
+
+  function label(id: OLEDPage): [string, string] {
+    if (id.startsWith(CUSTOM)) {
+      const n = oled.custom_pages[id.slice(CUSTOM.length)]?.elements.length ?? 0;
+      return [id.slice(CUSTOM.length), `Custom page · ${n} ${n === 1 ? 'element' : 'elements'}`];
+    }
+    return pageNames[id] ?? [id, ''];
+  }
+
   // The shown pages in their order, then the hidden ones.
   const rows = $derived([
     ...oled.pages.map((p) => ({ id: p, shown: true })),
-    ...live.info!.allowed.oled_pages.filter((p) => !oled.pages.includes(p)).map((p) => ({ id: p, shown: false })),
+    ...[...live.info!.allowed.oled_pages, ...customIds]
+      .filter((p) => !oled.pages.includes(p))
+      .map((p) => ({ id: p, shown: false })),
   ]);
 
   function toggle(id: OLEDPage, shown: boolean) {
@@ -125,11 +140,12 @@
               checked={row.shown}
               disabled={row.shown && oled.pages.length === 1}
               onchange={(e) => toggle(row.id, e.currentTarget.checked)}
-              aria-label="Show {pageNames[row.id]?.[0] ?? row.id}"
+              aria-label="Show {label(row.id)[0]}"
             />
             <div>
-              <div>{pageNames[row.id]?.[0] ?? row.id}</div>
-              <div class="text-xs opacity-60">{pageNames[row.id]?.[1] ?? ''}</div>
+              <div>{label(row.id)[0]}</div>
+              <div class="text-xs opacity-60">{label(row.id)[1]}</div>
+              {#if row.shown && err(`pages[${i}]`)}<div class="text-xs text-error">{err(`pages[${i}]`)}</div>{/if}
             </div>
             {#if row.shown}
               <div class="flex">

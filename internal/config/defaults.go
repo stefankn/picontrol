@@ -37,6 +37,7 @@ func Default() Config {
 			Pages:           []string{"mix", "performance", "ips", "disk"},
 			I2CBus:          1,
 			Address:         0x3C,
+			CustomPages:     map[string]OLEDCustomPage{},
 		},
 		Button: Button{
 			Enable:     true,

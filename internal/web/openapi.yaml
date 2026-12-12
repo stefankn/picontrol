@@ -373,7 +373,10 @@ components:
         temperature_units: { type: array, items: { $ref: "#/components/schemas/TemperatureUnit" } }
         led_styles: { type: array, items: { $ref: "#/components/schemas/LEDStyle" } }
         oled_rotations: { type: array, items: { $ref: "#/components/schemas/OLEDRotation" } }
-        oled_pages: { type: array, items: { $ref: "#/components/schemas/OLEDPage" } }
+        oled_pages:
+          description: The built-in pages; custom pages are added as `custom:<name>`.
+          type: array
+          items: { $ref: "#/components/schemas/OLEDBuiltinPage" }
         button_gestures: { type: array, items: { $ref: "#/components/schemas/ButtonGesture" } }
         button_actions: { type: array, items: { $ref: "#/components/schemas/ButtonAction" } }
 
@@ -382,7 +385,68 @@ components:
       type: string
       enum: [solid, breathing, flow, flow_reverse, rainbow, rainbow_reverse, hue_cycle]
     OLEDRotation: { type: integer, enum: [0, 180] }
-    OLEDPage: { type: string, enum: [mix, performance, ips, disk] }
+    OLEDBuiltinPage: { type: string, enum: [mix, performance, ips, disk] }
+    OLEDPage:
+      description: A built-in page, or `custom:<name>` for a page in `oled.custom_pages`.
+      type: string
+      pattern: "^(mix|performance|ips|disk|custom:[a-z0-9][a-z0-9_-]{0,31})$"
+      examples: [mix, "custom:home"]
+    OLEDCustomPage:
+      description: A page drawn from elements, in order, on the 128×64 screen.
+      type: object
+      additionalProperties: false
+      required: [elements]
+      properties:
+        elements:
+          type: array
+          maxItems: 32
+          items: { $ref: "#/components/schemas/OLEDElement" }
+    OLEDElement:
+      description: >
+        One thing drawn on a custom page. `type` says which other fields it
+        uses; any other field must be left out. Fields left out are 0. Every
+        point must be on the screen, and bars and rects must fit on it.
+      type: object
+      additionalProperties: false
+      required: [type, x, y]
+      properties:
+        type: { type: string, enum: [text, icon, bar, line, rect] }
+        x:
+          type: integer
+          minimum: 0
+          maximum: 127
+          description: The left edge; for text, the point `align` refers to; for a line, its start.
+        y: { type: integer, minimum: 0, maximum: 63, description: "The top; for text, the top of the capital letters." }
+        x2: { type: integer, minimum: 0, maximum: 127, description: "line: where it ends." }
+        y2: { type: integer, minimum: 0, maximum: 63, description: "line: where it ends." }
+        w: { type: integer, minimum: 1, maximum: 128, description: "bar (at least 3), rect: the width." }
+        h: { type: integer, minimum: 1, maximum: 64, description: "bar (at least 3), rect: the height." }
+        size: { type: integer, minimum: 8, maximum: 32, description: "text: the height in pixels. Required." }
+        align:
+          type: string
+          enum: [left, center, right]
+          description: "text: which part of the text is at x. Left when left out."
+        text:
+          type: string
+          maxLength: 128
+          description: >
+            text: what to show. Placeholders in braces show live values:
+            {cpu}, {temp}, {mem} (percentages and the temperature in
+            `temperature_unit`), {mem_used}, {fan_rpm}, {ip} (each IP in
+            turn, every `scroll_interval_s`), {hostname}, {uptime}, {time}
+            (15:04), {date} (2006-01-02), {disk} (the root disk's use) and
+            {disk:<name>}, such as {disk:sda}. A value that isn't known
+            shows "--". Write {{ and }} for braces.
+          examples: ["CPU {cpu}  {temp}"]
+        icon:
+          type: string
+          enum: [cpu, temp, ram, fan, lan, wifi, error, power, sd, nvme, usb, cpu_small, temp_small, ram_small]
+          description: "icon: which one. The first four are 24 px, the others 20 px."
+        value:
+          type: string
+          pattern: "^(cpu|mem|disk|disk:.+)$"
+          description: "bar: the percentage it shows: cpu, mem, disk (the root disk) or disk:<name>."
+        fill: { type: boolean, description: "rect: filled instead of outlined." }
     ButtonGesture: { type: string, enum: [click, double_click, long_press, long_press_released] }
     ButtonAction:
       type: string
@@ -466,7 +530,7 @@ components:
         oled:
           type: object
           additionalProperties: false
-          required: [enable, rotation, sleep_timeout_s, scroll_interval_s, pages, i2c_bus, address]
+          required: [enable, rotation, sleep_timeout_s, scroll_interval_s, pages, i2c_bus, address, custom_pages]
           properties:
             enable: { type: boolean }
             rotation: { $ref: "#/components/schemas/OLEDRotation" }
@@ -483,6 +547,15 @@ components:
               items: { $ref: "#/components/schemas/OLEDPage" }
             i2c_bus: { type: integer, minimum: 0 }
             address: { type: integer, minimum: 3, maximum: 119, description: 7-bit I2C address. }
+            custom_pages:
+              description: >
+                The user's own pages by name, shown when `pages` lists them as
+                `custom:<name>`. In a PATCH, a page given replaces the old one
+                whole, and null deletes it.
+              type: object
+              maxProperties: 16
+              propertyNames: { pattern: "^[a-z0-9][a-z0-9_-]{0,31}$" }
+              additionalProperties: { $ref: "#/components/schemas/OLEDCustomPage" }
         button:
           type: object
           additionalProperties: false

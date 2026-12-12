@@ -24,12 +24,13 @@ This is an unofficial project. It isn't affiliated with or endorsed by SunFounde
 - **One binary.** A statically linked `linux/arm64` executable, a systemd unit and a JSON config file.
 - **Your fan curve.** Set the four CPU fan temperatures yourself. picontrol writes them to the kernel's thermal trip points, so the kernel keeps controlling the fan even if picontrol stops. The case fans follow the same steps.
 - **Live changes.** Settings changed in the web UI apply at once, without a restart.
+- **Your own OLED pages.** Lay out text, icons, bars, lines and boxes with live values such as `{cpu}`, `{temp}` or `{ip}`, through the API (see [Custom OLED pages](#custom-oled-pages)).
 - **Least privilege.** It runs as its own user, not as root. Only the thermal trip point files are made writable for it.
 - **Web UI** with these screens:
   - **Status:** temperatures, fan speeds, CPU, memory, disk and IP addresses.
   - **Fan:** curve editor and case fan mode.
   - **LEDs:** colour, effect, speed and brightness.
-  - **Display:** pages, rotation and sleep timeout.
+  - **Display:** pages (custom ones too), rotation and sleep timeout.
   - **System:** button actions, reboot and shutdown.
 
 ## Supported hardware
@@ -191,6 +192,32 @@ curl http://pi.local:8081/api/status
 curl -X PATCH -H 'Content-Type: application/json' -d '{"leds": {"color": "#ff0000"}}' http://pi.local:8081/api/config
 curl -X POST -H 'Content-Type: application/json' http://pi.local:8081/api/system/restart
 ```
+
+### Custom OLED pages
+
+Besides the four built-in pages, `oled.custom_pages` holds pages of your own, by name. `oled.pages` shows one as `custom:<name>`. A page is a list of elements, drawn in order on the 128×64 screen:
+
+```sh
+curl -X PATCH -H 'Content-Type: application/json' http://pi.local:8081/api/config -d '{"oled": {
+  "pages": ["mix", "custom:home"],
+  "custom_pages": {"home": {"elements": [
+    {"type": "text", "x": 64, "y": 0, "size": 14, "align": "center", "text": "{hostname}"},
+    {"type": "line", "x": 0, "y": 19, "x2": 127, "y2": 19},
+    {"type": "icon", "x": 0, "y": 24, "icon": "cpu_small"},
+    {"type": "text", "x": 24, "y": 29, "size": 14, "text": "{cpu}  {temp}"},
+    {"type": "bar", "x": 0, "y": 52, "w": 128, "h": 8, "value": "mem"}
+  ]}}}}'
+```
+
+| Element | Fields |
+|---|---|
+| `text` | `x`, `y` (the top of the capital letters), `size` (8–32 px), `align` (`left`, `center` or `right` of `x`), `text` |
+| `icon` | `x`, `y`, `icon`: `cpu`, `temp`, `ram`, `fan` (24 px), `lan`, `wifi`, `error`, `power`, `sd`, `nvme`, `usb`, `cpu_small`, `temp_small`, `ram_small` (20 px) |
+| `bar` | `x`, `y`, `w`, `h`, `value`: `cpu`, `mem`, `disk` (the root disk) or `disk:<name>` |
+| `line` | from `x`, `y` to `x2`, `y2` |
+| `rect` | `x`, `y`, `w`, `h`, `fill` |
+
+Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}` and `{disk:<name>}`, such as `{disk:sda}`. A value that isn't known shows `--`; `{{` and `}}` are braces. Text past the edge of the screen is cut off. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
 
 ### Background
 

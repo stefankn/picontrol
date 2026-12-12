@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/stefankn/picontrol/internal/config"
 	"github.com/stefankn/picontrol/internal/stats"
 )
 
@@ -19,11 +21,14 @@ type Snapshot struct {
 	FanRPM     int // -1 when unknown
 	IPs        []stats.IP
 	Disks      []stats.Disk
+	Hostname   string        // "" when unknown
+	Uptime     time.Duration // -1 when unknown
+	Now        time.Time     // zero when unknown
 }
 
 // Unknown returns a Snapshot with every figure missing.
 func Unknown() Snapshot {
-	return Snapshot{CPUPercent: math.NaN(), TempC: math.NaN(), FanRPM: -1}
+	return Snapshot{CPUPercent: math.NaN(), TempC: math.NaN(), FanRPM: -1, Uptime: -1}
 }
 
 // Options are the settings that change how pages look.
@@ -32,15 +37,18 @@ type Options struct {
 	Fahrenheit bool
 	// Scroll is how long each IP, or group of three IPs or disks, is shown.
 	Scroll time.Duration
+	// Custom holds the custom pages by name.
+	Custom map[string]config.OLEDCustomPage
 }
 
 // renderMu serialises Render: font faces keep scratch buffers and may not
 // be used by two goroutines at once.
 var renderMu sync.Mutex
 
-// Render draws page ("mix", "performance", "ips" or "disk") t after it was
-// first shown; t picks which IPs or disks are on screen. An unknown page
-// is blank. It is safe to call from several goroutines.
+// Render draws page ("mix", "performance", "ips", "disk" or
+// "custom:<name>" from opt.Custom) t after it was first shown; t picks
+// which IPs or disks are on screen. An unknown page is blank. It is safe to
+// call from several goroutines.
 func Render(page string, s Snapshot, opt Options, t time.Duration) *image.Gray {
 	renderMu.Lock()
 	defer renderMu.Unlock()
@@ -54,6 +62,10 @@ func Render(page string, s Snapshot, opt Options, t time.Duration) *image.Gray {
 		ips(c, s, opt, t)
 	case "disk":
 		disks(c, s, opt, t)
+	default:
+		if name, ok := strings.CutPrefix(page, config.OLEDCustomPrefix); ok {
+			custom(c, opt.Custom[name], s, opt, t)
+		}
 	}
 	return c.finish()
 }

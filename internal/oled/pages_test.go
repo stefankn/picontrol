@@ -34,6 +34,9 @@ func sample() Snapshot {
 			{Name: "mmcblk0", Kind: "sd", Total: 58 * gib, Used: 52 * gib, Percent: 94},
 			{Name: "sda", Kind: "usb", Total: 1900 * gib, Used: 600 * gib, Percent: 33},
 		},
+		Hostname: "radio-pi",
+		Uptime:   76*time.Hour + 12*time.Minute,
+		Now:      time.Date(2026, 12, 12, 9, 5, 0, 0, time.UTC),
 	}
 }
 

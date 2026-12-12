@@ -193,9 +193,9 @@ func (s *Server) interval() time.Duration {
 	return time.Second
 }
 
-// maxPatch is the largest config patch accepted; the whole config is
-// about 1 KiB.
-const maxPatch = 64 << 10
+// maxPatch is the largest config patch accepted. The config is about
+// 1 KiB without custom pages; 16 custom pages of 32 elements are about 100 KiB.
+const maxPatch = 256 << 10
 
 func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPatch))

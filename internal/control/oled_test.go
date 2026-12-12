@@ -226,6 +226,43 @@ func TestOLEDConfigChanges(t *testing.T) {
 	r.waitFor("reopen", func() bool { return r.display(1) != nil })
 }
 
+func TestOLEDCustomPage(t *testing.T) {
+	home := func(text string) map[string]config.OLEDCustomPage {
+		return map[string]config.OLEDCustomPage{"home": {Elements: []config.OLEDElement{
+			{Type: "text", X: 0, Y: 10, Size: 14, Text: text},
+		}}}
+	}
+	waitHome := func(r *oledRig, text string) {
+		t.Helper()
+		opt := oled.Options{Scroll: 3 * time.Second, Custom: home(text)}
+		want := oled.Render("custom:home", fixedSnapshot(), opt, 0)
+		r.waitFor("custom page with "+text, func() bool {
+			d := r.display(0)
+			if d == nil {
+				return false
+			}
+			last, on, _, _ := d.state()
+			return on && last != nil && bytes.Equal(last.Pix, want.Pix)
+		})
+	}
+
+	r := newOLEDRig(t, func(c *config.OLED) {
+		c.CustomPages = home("CPU {cpu}")
+		c.Pages = []string{"mix", "custom:home"}
+		c.SleepTimeoutS = 1
+	})
+	r.start()
+	r.waitPage("mix")
+	r.o.Next()
+	waitHome(r, "CPU {cpu}")
+
+	d := r.display(0)
+	r.waitFor("sleep", func() bool { last, on, _, _ := d.state(); return !on && blankImage(last) })
+	// Editing the shown page wakes the display, on that page.
+	r.update(func(c *config.OLED) { c.CustomPages = home("Edited") })
+	waitHome(r, "Edited")
+}
+
 func TestOLEDStop(t *testing.T) {
 	r := newOLEDRig(t, nil)
 	r.start()

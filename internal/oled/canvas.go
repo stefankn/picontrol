@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"strings"
 	"sync"
 
@@ -68,14 +69,56 @@ func (c canvas) fillRect(x, y, w, h int) {
 	}
 }
 
-// bar draws an outlined bar w×h, filled to percent.
-func (c canvas) bar(x, y, w, h int, percent float64) {
+// outline lights the edge of the rectangle w×h at (x, y).
+func (c canvas) outline(x, y, w, h int) {
 	c.fillRect(x, y, w, 1)
 	c.fillRect(x, y+h-1, w, 1)
 	c.fillRect(x, y, 1, h)
 	c.fillRect(x+w-1, y, 1, h)
+}
+
+// bar draws an outlined bar w×h, filled to percent; NaN leaves it empty.
+func (c canvas) bar(x, y, w, h int, percent float64) {
+	c.outline(x, y, w, h)
+	if math.IsNaN(percent) {
+		return
+	}
 	fill := int(float64(w-2)*min(max(percent, 0), 100)/100 + 0.5)
 	c.fillRect(x+1, y+1, fill, h-2)
+}
+
+// line lights the pixels from (x0, y0) to (x1, y1), both ends included
+// (Bresenham).
+func (c canvas) line(x0, y0, x1, y1 int) {
+	dx, dy := abs(x1-x0), -abs(y1-y0)
+	sx, sy := sign(x1-x0), sign(y1-y0)
+	e := dx + dy
+	for {
+		c.img.SetGray(x0, y0, lit)
+		if x0 == x1 && y0 == y1 {
+			return
+		}
+		if 2*e >= dy {
+			e += dy
+			x0 += sx
+		}
+		if 2*e <= dx {
+			e += dx
+			y0 += sy
+		}
+	}
+}
+
+func abs(n int) int { return max(n, -n) }
+
+func sign(n int) int {
+	switch {
+	case n < 0:
+		return -1
+	case n > 0:
+		return 1
+	}
+	return 0
 }
 
 // text draws s with the top of its capital letters at y.

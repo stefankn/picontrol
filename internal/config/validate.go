@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/stefankn/picontrol/internal/hw/cpufan"
+	"github.com/stefankn/picontrol/internal/hw/ssd1306"
 )
 
 // FieldError is one invalid value. Path names the field, such as
@@ -78,12 +79,17 @@ func (c Config) Validate() error {
 	v.check(len(o.Pages) > 0, "oled.pages", "must list at least one page")
 	for i, p := range o.Pages {
 		path := fmt.Sprintf("oled.pages[%d]", i)
-		if !slices.Contains(OLEDPages, p) {
-			v.add(path, "must be one of "+strings.Join(OLEDPages, ", "))
-		} else if slices.Index(o.Pages, p) < i {
+		name, custom := strings.CutPrefix(p, OLEDCustomPrefix)
+		switch _, found := o.CustomPages[name]; {
+		case custom && !found:
+			v.add(path, "names a custom page that doesn't exist")
+		case !custom && !slices.Contains(OLEDPages, p):
+			v.add(path, "must be one of "+strings.Join(OLEDPages, ", ")+", or "+OLEDCustomPrefix+"<name>")
+		case slices.Index(o.Pages, p) < i:
 			v.add(path, "is listed twice")
 		}
 	}
+	v.customPages(o.CustomPages)
 	v.check(o.I2CBus >= 0, "oled.i2c_bus", "must not be negative")
 	v.check(o.Address >= 0x03 && o.Address <= 0x77, "oled.address", "must be a 7-bit I2C address (3 to 119)")
 
@@ -102,6 +108,97 @@ func (c Config) Validate() error {
 		return nil
 	}
 	return v.errs
+}
+
+// Limits for custom pages.
+const (
+	MaxCustomPages   = 16
+	MaxPageElements  = 32
+	MaxTextLength    = 128
+	MinTextSize      = 8
+	MaxTextSize      = 32
+	minBarSide       = 3
+	customPageNameRE = `^[a-z0-9][a-z0-9_-]{0,31}$`
+)
+
+var pageNameRE = regexp.MustCompile(customPageNameRE)
+
+func (v *validator) customPages(pages map[string]OLEDCustomPage) {
+	v.check(len(pages) <= MaxCustomPages, "oled.custom_pages", fmt.Sprintf("must have at most %d pages", MaxCustomPages))
+	for _, name := range slices.Sorted(maps.Keys(pages)) {
+		path := "oled.custom_pages." + name
+		if !pageNameRE.MatchString(name) {
+			v.add(path, "the name must be 1 to 32 of a-z, 0-9, _ and -, starting with a letter or digit")
+		}
+		els := pages[name].Elements
+		v.check(len(els) <= MaxPageElements, path+".elements", fmt.Sprintf("must have at most %d elements", MaxPageElements))
+		for i, e := range els {
+			v.element(fmt.Sprintf("%s.elements[%d]", path, i), e)
+		}
+	}
+}
+
+// element checks one element of a custom page. Fields its type doesn't use
+// must be left out.
+func (v *validator) element(path string, e OLEDElement) {
+	if !slices.Contains(OLEDElementTypes, e.Type) {
+		v.oneOf(path+".type", e.Type, OLEDElementTypes)
+		return
+	}
+	used := map[string][]string{
+		"text": {"size", "align", "text"},
+		"icon": {"icon"},
+		"bar":  {"w", "h", "value"},
+		"line": {"x2", "y2"},
+		"rect": {"w", "h", "fill"},
+	}[e.Type]
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"x2", e.X2 != 0}, {"y2", e.Y2 != 0}, {"w", e.W != 0}, {"h", e.H != 0},
+		{"size", e.Size != 0}, {"align", e.Align != ""}, {"text", e.Text != ""},
+		{"icon", e.Icon != ""}, {"value", e.Value != ""}, {"fill", e.Fill},
+	} {
+		if f.set && !slices.Contains(used, f.name) {
+			v.add(path+"."+f.name, "is not used by a "+e.Type+" element")
+		}
+	}
+
+	v.rangeInt(path+".x", e.X, 0, ssd1306.Width-1)
+	v.rangeInt(path+".y", e.Y, 0, ssd1306.Height-1)
+	switch e.Type {
+	case "text":
+		v.rangeInt(path+".size", e.Size, MinTextSize, MaxTextSize)
+		v.oneOf(path+".align", e.Align, OLEDTextAligns)
+		if len(e.Text) > MaxTextLength {
+			v.add(path+".text", fmt.Sprintf("must be at most %d bytes", MaxTextLength))
+		} else if _, err := ParseText(e.Text); err != nil {
+			v.add(path+".text", err.Error())
+		}
+	case "icon":
+		v.oneOf(path+".icon", e.Icon, OLEDIcons)
+	case "bar":
+		v.box(path, e, minBarSide)
+		if name, ok := strings.CutPrefix(e.Value, "disk:"); ok {
+			v.check(name != "", path+".value", "needs a disk name after the colon, such as disk:sda")
+		} else {
+			v.check(slices.Contains(OLEDBarValues, e.Value), path+".value", "must be one of "+strings.Join(OLEDBarValues, ", ")+", or disk:<name>")
+		}
+	case "line":
+		v.rangeInt(path+".x2", e.X2, 0, ssd1306.Width-1)
+		v.rangeInt(path+".y2", e.Y2, 0, ssd1306.Height-1)
+	case "rect":
+		v.box(path, e, 1)
+	}
+}
+
+// box checks that the element's w×h, at least minSide on each side, fits
+// on the screen.
+func (v *validator) box(path string, e OLEDElement, minSide int) {
+	// Past the edge, x or y is already wrong; don't report w or h too.
+	v.rangeInt(path+".w", e.W, minSide, max(ssd1306.Width-e.X, minSide))
+	v.rangeInt(path+".h", e.H, minSide, max(ssd1306.Height-e.Y, minSide))
 }
 
 type validator struct{ errs ValidationErrors }
