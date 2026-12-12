@@ -2,57 +2,67 @@
 
 A replacement for SunFounder's Pironman 5 software: one Go service, with an embedded Svelte web UI, that controls the case's OLED display, RGB LEDs and fans on a Raspberry Pi 5.
 
-## Read first
+## Documentation
 
-- `docs/research.md`: how the SunFounder software and the case hardware work, plus everything verified on the owner's Pi.
+- `README.md`: features, install, development, the API routes.
+- `docs/research.md`: how the SunFounder software and the case hardware work, and everything verified on the tested Pi. When a new fact about the hardware is found, add it there.
+- `internal/web/openapi.yaml`: the HTTP API, served with Swagger UI at `/api-docs.html`.
 
-When a new fact about the hardware is found, add it to `docs/research.md`.
+## Target device
 
-## Status
+A Pironman 5, first revision (HAT part number `0306V10`), on a Raspberry Pi 5 with SunFounder's pironman5 1.2.7 still installed. Details are in `docs/research.md` under "The tested Pi".
 
-- Research and design are done.
-- Next steps, in order:
-  1. ~~Go project skeleton and the config package.~~ Done: `cmd/picontrol`, `internal/config`, `justfile` (`just vet test build-pi`).
-  2. Hardware drivers.
-     - 2a. ~~Read-only status~~ Done: `internal/hw/hat` (HAT revision), `internal/hw/cpufan` (thermal zone, trips, pwm-fan step, RPM), and `picontrol probe [-watch 1s]`, which prints them. Verified on the owner's Pi (see research.md); the RPM at higher fan steps is still to be seen.
-     - 2b. ~~Writing the CPU fan trip points~~ Done: `cpufan.SetCurve`, `SaveOriginal`/`RestoreOriginal`, applied from the config at startup and on change, and `picontrol restore-trips`. Verified on the owner's Pi (see research.md).
-     - 2c. ~~Case fans (GPIO)~~ Done: `internal/hw/gpio` (line by chip label, go-gpiocdev), `internal/control/casefans.go` (follows the fan step, fails on), case fan line in `probe`. Verified on the owner's Pi (see research.md).
-     - 2d. ~~WS2812 LEDs over SPI~~ Done: `internal/hw/ws2812` (encoder, raw spidev), `internal/control/leds.go` (the seven effects with SunFounder's timing, applied live), LED line in `probe`. Verified on the owner's Pi (see research.md).
-     - 2e. ~~OLED~~ Done: `internal/hw/ssd1306` (raw i2c-dev), `internal/stats` (CPU, memory, IPs, disks), `internal/oled` (the four pages, own icons, Go font, golden ASCII tests: `go test ./internal/oled -update` rewrites them), `internal/control/oled.go` (paging, sleep and wake through `Next`/`Prev`/`Wake`), OLED line in `probe`. Verified on the owner's Pi (see research.md).
-     - 2f. ~~Power button~~ Done: `internal/hw/evdev` (raw evdev, exclusive grab), `internal/control/gestures.go` (click, double click, long press), `internal/control/button.go` (actions: OLED paging, the "POWER OFF" screen, `systemctl poweroff/reboot`), button line in `probe`. Verified on the owner's Pi (see research.md).
-  3. ~~HTTP API and WebSocket~~ Done, verified on the owner's Pi (see research.md; it runs on `:8081` there, since 8080 is taken): `config.Store.Patch` (JSON merge patch), `internal/control/power.go` (shared by the button and the API), `internal/web` (routes, guard with a Host check, status hub, WebSocket, placeholder page), restart via exit status 3, `main.version` from `git describe`. History and the LED preview were left for later (both done since).
-  4. ~~Svelte UI.~~ Done, verified on the Mac (`just ui-dev`) and on the owner's Pi (see research.md): `web/` (Svelte 5, Tailwind CSS, daisyUI, Lucide), the five screens, the LED preview in the browser, the embed in package `web` (`webui.FS()`), and the just recipes `ui`, `ui-dev` (Vite with the mock backend in `web/mock`) and `check`.
-  5. systemd unit, polkit rule, install script. Built, and the install verified on the owner's Pi (research.md): picontrol runs as `picontrol` and opens every device, and the trips are writable without root. picontrol also comes up after a reboot. Still to see: power-off and reboot through polkit, reinstall, uninstall.
-     - `deploy/`: `picontrol.service` (sandboxed; `ExecStartPre=+-… grant-trips`, `Conflicts=pironman5`), `picontrol.sysusers`, `50-picontrol.rules`, `install.sh` and `uninstall.sh`;
-     - `picontrol grant-trips` (`cpufan.GrantTrips`);
-     - the files in the tarball through `just dist`, and `just lint-sh` (shellcheck, also in CI).
-     - No udev rules are needed (research.md), and there is no import of the SunFounder settings.
-     - Also checked on the Mac: shellcheck; `systemd-analyze verify` and `systemd-sysusers` in a Debian 12 container (systemd 252, as on the Pi); the polkit rule's logic.
-- Decided against: a manual fan override and an Update button in the web UI.
-- Done outside the numbered steps: the one-hour history (`internal/history`, `GET /api/history`, charts on the Status and Fan screens; not yet seen on the Pi), the OpenAPI spec, Swagger UI at `/api-docs.html` and the generated TS types (verified on the Pi in `v0.4.0`), releases through GitHub Actions, `picontrol version`, `picontrol update` (`internal/update`, `cmd/picontrol/update.go`; the update from `v0.3.0` to `v0.4.0` verified on the Pi, the rollback not yet seen), the "new version available" notice and the "Check now" button in the web UI (`update.Checker`, `GET /api/update`, `POST /api/update/check`, config key `updates.check`; the notice verified on the Pi, "Check now" not yet seen there). `v0.1.0` was released and verified on the owner's Pi (see research.md).
-- The owner keeps `pironman5` disabled while developing (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6, which disturbs picontrol's tests.
+Development happens on a Mac that can't reach the Pi. To check something on the device, give a read-only command to run there and paste back. Ask before suggesting anything that changes the Pi.
 
-## The target device
+While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl disable --now pironman5`): it writes to SPI and holds GPIO 6. picontrol serves on `:8081` there.
 
-Confirmed on the device: Pironman 5, first revision (HAT part number `0306V10`), Raspberry Pi 5, SunFounder pironman5 1.2.7 still installed. Details are in `docs/research.md` under "The tested Pi".
+## Layout
 
-Development happens on a Mac; this machine can't reach the Pi. To check something on the device, give the owner a read-only command to run and paste back. Ask before suggesting anything that changes the Pi.
+- `cmd/picontrol`: the service, and the commands `probe [-watch 1s]` (prints the hardware status), `grant-trips`, `restore-trips`, `update` and `version`.
+- `internal/config`: the JSON config (`/etc/picontrol/config.json`), validation, atomic saves, JSON merge patches (`config.Store.Patch`), subscribers.
+- `internal/hw`: the drivers, all pure Go:
+  - `hat`: the HAT revision from the device tree;
+  - `cpufan`: thermal zone, trip points, pwm-fan step, RPM; `SetCurve`, `SaveOriginal`/`RestoreOriginal`, `GrantTrips`;
+  - `gpio`: lines by chip label (go-gpiocdev), for the case fans;
+  - `ws2812`: the LED encoder over raw spidev;
+  - `ssd1306`: the OLED over raw i2c-dev;
+  - `evdev`: the power button, raw evdev with an exclusive grab.
+- `internal/control`: case fans (follow the fan step, fail on), the seven LED effects with SunFounder's timing, OLED paging, sleep and wake, button gestures (click, double click, long press) and their actions, power-off and reboot (`power.go`, shared by the button and the API).
+- `internal/oled`: the four pages (`mix`, `performance`, `ips`, `disk`), own icons, Go Medium font. Golden ASCII tests: `go test ./internal/oled -update` rewrites them.
+- `internal/stats`: CPU, memory, IPs and disks from `/proc` and `/sys`.
+- `internal/history`: the last hour of status samples in memory, for `GET /api/history` and the charts.
+- `internal/update`: `picontrol update` (download, checksum, run the release's `install.sh`, roll back the binary on failure) and `update.Checker`, which looks for new releases for the web UI.
+- `internal/web`: routes, the guard (Host and Origin checks, JSON content type on writes; there is no login), the status hub, the WebSocket, the placeholder page for builds without the UI. `POST /api/system/restart` exits with status 3, which systemd restarts.
+- `web/`: Svelte 5, Tailwind CSS, daisyUI, Lucide, LayerChart. Five screens (Status, Fan, LEDs, Display, System), the LED preview in the browser, Swagger UI as a second page. `web/mock` is the mock backend for `just ui-dev`. Package `web` embeds `web/dist` (`webui.FS()`).
+- `deploy/`: `picontrol.service` (runs as user `picontrol`, sandboxed; `ExecStartPre=+-… grant-trips`, `Conflicts=pironman5`), `picontrol.sysusers`, the polkit rule `50-picontrol.rules` (power-off and reboot), `install.sh` and `uninstall.sh`. No udev rules are needed (research.md).
 
-## Build constraints
+## Not yet verified on the Pi
 
-- Cross-compile for the Pi: `GOOS=linux GOARCH=arm64 CGO_ENABLED=0`. Pure Go libraries only.
-- The Svelte build (`web/dist`) is embedded with `//go:embed`. `just build-pi` builds the UI first; it needs Node and npm.
+- The fan's RPM at higher steps, and a written curve changing the fan's step.
+- Power-off and reboot as `picontrol` through the polkit rule, from the UI and the button.
+- Reinstall, and `uninstall.sh`.
+- The rollback of `picontrol update` after a failed `install.sh`, and `-version` to go back to an older release.
+- The history charts, and the "Check now" button.
 
-- `web/src/lib/ledPreview.ts` ports `control.Frame`: change both together.
-- `internal/web/openapi.yaml` describes the API: change it with the handlers in `internal/web` and the types they send, then run `just gen-types` and commit `web/src/lib/api.gen.ts`. The tests in `internal/web` check routes and answers against it.
+## Building and checking
+
+- `just build-pi` cross-compiles for the Pi (`GOOS=linux GOARCH=arm64 CGO_ENABLED=0`), after building the UI; it needs Node and npm. Use pure Go libraries only.
+- `just vet test check` runs the Go checks and type-checks the UI; `just lint-sh` runs shellcheck on the deploy scripts. CI runs the same.
+- `just ui-dev` runs Vite with the mock backend, for work on the UI without a Pi.
+
+## Rules for changes
+
+- `web/src/lib/ledPreview.ts` ports `control.Frame` (`internal/control/leds.go`): change both together.
+- `internal/web/openapi.yaml` describes the API: change it with the handlers in `internal/web` and the types they send, then run `just gen-types` and commit `web/src/lib/api.gen.ts`. The tests in `internal/web` check routes and answers against the spec.
 - Before changing the web UI, read https://daisyui.com/llms.txt (daisyUI 5) and follow its rules.
+- New install files go into the release tarball in the justfile's `dist` recipe.
 - Don't copy code from the SunFounder repositories: they are GPL-2.0 and picontrol is MIT. Use them only to learn how the hardware behaves.
 
 ## Releases
 
-- `just release X.Y.Z` tags `main` as `vX.Y.Z` and pushes the tag. `.github/workflows/release.yml` then builds and publishes the GitHub release. `just dist` builds the same tarball locally into `dist/`. When step 5 adds install files, put them in the tarball in the `dist` recipe.
+- `just release X.Y.Z` tags `main` as `vX.Y.Z` and pushes the tag. `.github/workflows/release.yml` then builds and publishes the GitHub release. `just dist` builds the same tarball locally into `dist/`.
 - To redo a failed release: fix the problem, delete the tag (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`) and run `just release X.Y.Z` again. To build an existing tag again, run the workflow by hand with that tag.
-- `.github/workflows/ci.yml` runs `just ui vet test check` on pushes to `main` and on pull requests.
+- `.github/workflows/ci.yml` runs the checks on pushes to `main` and on pull requests.
 
 ## SunFounder sources
 
