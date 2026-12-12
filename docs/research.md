@@ -242,6 +242,8 @@ With picontrol installed, the service user `picontrol` in the four groups, insid
 
 `/proc/device-tree/hat/` shows `vendor` SunFounder and `product` Pironman 5.
 
+`/proc` is mounted without `hidepid` (`proc on /proc type proc (rw,relatime)`), and the unit runs with systemd's defaults `ProtectProc=default` and `ProcSubset=all`. So the `picontrol` user sees every process, root's and those in Docker containers included: `sudo -u picontrol ps -eo pid,user,%cpu,rss,comm` lists them all. Users that only exist in a container show as their UID, such as `65499`. Per-process I/O, open files and the environment of other users' processes stay unreadable, as they need ptrace access.
+
 What works with picontrol on it (with `pironman5` stopped and disabled):
 
 - the OLED pages, the LEDs, the case fans following the fan step, and the power button's gestures;
@@ -265,3 +267,4 @@ What works with picontrol on it (with `pironman5` stopped and disabled):
 - The rollback of `picontrol update` after a failed `install.sh`, and `-version` to go back to an older release.
 - That I2C and SPI stay on after the SunFounder overlay is removed.
 - The "Check now" button on the System page (not in a release yet).
+- The Processes screen against `top`, the unit and container badges from `/proc/<pid>/cgroup`, and picontrol's CPU use while the screen is open.

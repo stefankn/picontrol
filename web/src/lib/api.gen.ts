@@ -127,6 +127,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The running processes
+         * @description The processes on the Pi, as top shows them, busiest first. Kernel threads are left out. CPU use is measured since the previous call from any client; when that was more than 10 seconds ago, picontrol measures for half a second before it answers. A list less than a second old is sent again.
+         */
+        get: operations["getProcesses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/oled/vars": {
         parameters: {
             query?: never;
@@ -586,6 +606,60 @@ export interface components {
             addr: string;
             wifi: boolean;
         };
+        ProcessList: {
+            /** Format: date-time */
+            time: string;
+            /** @description The number of processes listed. */
+            total: number;
+            /** @description Their threads in all. */
+            threads: number;
+            processes: components["schemas"]["Process"][];
+        };
+        /** @description One process. */
+        Process: {
+            pid: number;
+            /** @description The parent's PID. */
+            ppid: number;
+            /**
+             * @description The kernel's name for it (comm), or the program's file name when comm is that name cut to 15 characters.
+             * @example mariadbd
+             */
+            name: string;
+            /** @description The arguments, separated by spaces; empty if unknown. At most 4 KiB. */
+            cmdline: string;
+            /** @description The effective user ID. */
+            uid: number;
+            /** @description The user's name; null when the Pi has none for the UID */
+            user: string | null;
+            /**
+             * @description R running, S sleeping, D waiting for I/O, Z zombie, T stopped, I idle, and others.
+             * @example S
+             */
+            state: string;
+            threads: number;
+            nice: number;
+            /**
+             * Format: date-time
+             * @description When it started.
+             */
+            start: string;
+            /** @description Its share of all CPU cores since the previous list, 0–100, so that the processes add up to the status's cpu_percent. top's figure is four times this on a Pi 5. */
+            cpu_percent: number;
+            /** @description Resident memory in bytes. */
+            rss: number;
+            /** @description rss as a share of the RAM. */
+            mem_percent: number;
+            /**
+             * @description The systemd unit it runs in, such as mariadb.service.
+             * @example mariadb.service
+             */
+            unit: string | null;
+            /**
+             * @description The first 12 hex digits of its Docker or Podman container's ID.
+             * @example 0123456789ab
+             */
+            container: string | null;
+        };
         /** @description A message on /api/ws. */
         WSMessage: components["schemas"]["WSConfigMessage"] | components["schemas"]["WSStatusMessage"];
         WSConfigMessage: {
@@ -872,6 +946,45 @@ export interface operations {
                 };
             };
             421: components["responses"]["MisdirectedRequest"];
+        };
+    };
+    getProcesses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The processes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessList"];
+                };
+            };
+            /** @description This picontrol doesn't list processes. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            421: components["responses"]["MisdirectedRequest"];
+            /** @description /proc couldn't be read. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getOLEDVars: {

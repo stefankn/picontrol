@@ -207,6 +207,34 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/processes:
+    get:
+      tags: [status]
+      operationId: getProcesses
+      summary: The running processes
+      description: >
+        The processes on the Pi, as top shows them, busiest first. Kernel
+        threads are left out. CPU use is measured since the previous call
+        from any client; when that was more than 10 seconds ago, picontrol
+        measures for half a second before it answers. A list less than a
+        second old is sent again.
+      responses:
+        "200":
+          description: The processes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProcessList" }
+        "404":
+          description: This picontrol doesn't list processes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+        "500":
+          description: /proc couldn't be read.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/oled/vars:
     get:
       tags: [display]
@@ -880,6 +908,49 @@ components:
         interface: { type: string, examples: [eth0] }
         addr: { type: string, examples: [192.168.1.2] }
         wifi: { type: boolean }
+    ProcessList:
+      type: object
+      required: [time, total, threads, processes]
+      properties:
+        time: { type: string, format: date-time }
+        total: { type: integer, minimum: 0, description: The number of processes listed. }
+        threads: { type: integer, minimum: 0, description: Their threads in all. }
+        processes: { type: array, items: { $ref: "#/components/schemas/Process" } }
+    Process:
+      description: One process.
+      type: object
+      required: [pid, ppid, name, cmdline, uid, user, state, threads, nice, start, cpu_percent, rss, mem_percent, unit, container]
+      properties:
+        pid: { type: integer }
+        ppid: { type: integer, description: The parent's PID. }
+        name:
+          type: string
+          description: >
+            The kernel's name for it (comm), or the program's file name when
+            comm is that name cut to 15 characters.
+          examples: [mariadbd]
+        cmdline: { type: string, description: "The arguments, separated by spaces; empty if unknown. At most 4 KiB." }
+        uid: { type: integer, description: The effective user ID. }
+        user: { type: [string, "null"], description: The user's name; null when the Pi has none for the UID, as for container users. }
+        state:
+          type: string
+          description: "R running, S sleeping, D waiting for I/O, Z zombie, T stopped, I idle, and others."
+          examples: [S]
+        threads: { type: integer, minimum: 0 }
+        nice: { type: integer, minimum: -20, maximum: 19 }
+        start: { type: string, format: date-time, description: When it started. }
+        cpu_percent:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: >
+            Its share of all CPU cores since the previous list, 0–100, so that
+            the processes add up to the status's cpu_percent. top's figure is
+            four times this on a Pi 5.
+        rss: { type: integer, minimum: 0, description: Resident memory in bytes. }
+        mem_percent: { type: number, minimum: 0, description: rss as a share of the RAM. }
+        unit: { type: [string, "null"], description: "The systemd unit it runs in, such as mariadb.service.", examples: [mariadb.service] }
+        container: { type: [string, "null"], description: "The first 12 hex digits of its Docker or Podman container's ID.", examples: [0123456789ab] }
 
     WSMessage:
       description: A message on /api/ws.

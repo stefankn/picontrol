@@ -31,6 +31,7 @@ import (
 	"github.com/stefankn/picontrol/internal/hw/cpufan"
 	"github.com/stefankn/picontrol/internal/hw/hat"
 	"github.com/stefankn/picontrol/internal/oled"
+	"github.com/stefankn/picontrol/internal/stats"
 	"github.com/stefankn/picontrol/internal/update"
 	"github.com/stefankn/picontrol/internal/web"
 	webui "github.com/stefankn/picontrol/web"
@@ -194,8 +195,9 @@ func newServer(store *config.Store, h hat.Info, fan *cpufan.Fan, caseFans *contr
 			FanHystC:        fanHysteresis(fan),
 			Allowed:         web.AllowedValues(),
 		},
-		Hostname: hostname,
-		UI:       webui.FS(),
+		Processes: stats.NewProcesses("/").List,
+		Hostname:  hostname,
+		UI:        webui.FS(),
 	}
 }
 

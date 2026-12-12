@@ -247,6 +247,71 @@ export function mockBackend(): Plugin {
     };
   }
 
+  // Made-up processes for GET /api/processes, with CPU use that wanders
+  // so the sorting moves. CPU is a share of all four cores, as picontrol
+  // measures it.
+  const boot = Date.now() - 3 * 86400e3;
+  const procs: Obj[] = [
+    ['systemd', '/sbin/init splash', 0, 'root', null, 0.1, 14],
+    ['systemd-journal', '/usr/lib/systemd/systemd-journald', 0, 'root', 'systemd-journald.service', 0.1, 38],
+    ['containerd', '/usr/bin/containerd', 0, 'root', 'containerd.service', 0.2, 54],
+    ['dockerd', '/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock', 0, 'root', 'docker.service', 0.1, 118],
+    ['mariadbd', '/usr/sbin/mariadbd', 1000, 'stefan', 'mariadb.service', 0.4, 193],
+    ['pihole-FTL', '/usr/bin/pihole-FTL -f', 999, 'pihole', 'pihole-FTL.service', 0.2, 59],
+    ['redis-server', '/usr/bin/redis-server 127.0.0.1:6379', 998, 'dnsmasq', 'redis-server.service', 0.1, 27],
+    ['picontrol', '/usr/local/bin/picontrol -config /etc/picontrol/config.json -state-dir /var/lib/picontrol', 997, 'picontrol', 'picontrol.service', 0.4, 17],
+    ['sshd', 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups', 0, 'root', 'ssh.service', 0, 9],
+    ['sshd-session', 'sshd-session: stefan@pts/0', 1000, 'stefan', null, 0, 11],
+    ['bash', '-bash', 1000, 'stefan', null, 0, 5],
+    ['NetworkManager', '/usr/sbin/NetworkManager --no-daemon', 0, 'root', 'NetworkManager.service', 0.05, 21],
+    ['avahi-daemon', 'avahi-daemon: running [pi.local]', 105, 'avahi', 'avahi-daemon.service', 0.02, 4],
+    ['cron', '/usr/sbin/cron -f', 0, 'root', 'cron.service', 0, 3],
+    ['finch-radio', 'node /app/dist/server.js', 65499, null, 'docker', 0.15, 33],
+    ['ffmpeg', 'ffmpeg -re -i http://stream.example/radio.mp3 -c:a aac -b:a 128k -f hls /data/hls/radio.m3u8', 65499, null, 'docker', 1.0, 99],
+    ['ffmpeg', 'ffmpeg -i http://stream.example/jazz.mp3 -c:a aac -b:a 96k -f hls /data/hls/jazz.m3u8', 65499, null, 'docker', 0.4, 98],
+    ['containerd-shim', '/usr/bin/containerd-shim-runc-v2 -namespace moby -id 3f9a1c2b7d4e -address /run/containerd/containerd.sock', 0, 'root', 'docker.service', 0.02, 12],
+    ['polkitd', '/usr/lib/polkit-1/polkitd --no-debug', 997, 'polkitd', 'polkit.service', 0, 10],
+    ['dbus-daemon', '/usr/bin/dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only', 101, 'messagebus', 'dbus.service', 0.01, 6],
+  ].map(([name, cmdline, uid, user, unit, cpu, mib], i) => ({
+    pid: [1, 312, 819, 1104, 2476, 1099, 1787, 732892, 701, 733010, 733022, 640, 655, 610, 726816, 726828, 733596, 726790, 690, 630][i],
+    ppid: i === 0 ? 0 : 1,
+    name,
+    cmdline,
+    uid,
+    user,
+    state: 'S',
+    threads: 1 + ((i * 7) % 12),
+    nice: name === 'ffmpeg' ? 5 : 0,
+    start: new Date(name === 'bash' || name === 'sshd-session' ? Date.now() - 40 * 60e3 : boot + i * 2000).toISOString(),
+    cpu_percent: cpu as number,
+    rss: (mib as number) * 2 ** 20,
+    mem_percent: 0,
+    unit: unit === 'docker' ? null : unit,
+    container: unit === 'docker' ? '3f9a1c2b7d4e' : null,
+  }));
+  for (const p of procs) if (['bash', 'sshd-session'].includes(p.name as string)) p.ppid = 701;
+  procs.find((p) => p.name === 'bash')!.ppid = 733010;
+
+  function processesAnswer(): Obj {
+    const mem = 8 * 2 ** 30;
+    const list = procs.map((p) => {
+      const cpu = Math.max(0, (p.cpu_percent as number) * (0.4 + Math.random() * 1.2));
+      return {
+        ...p,
+        state: cpu > 0.8 ? 'R' : 'S',
+        cpu_percent: Math.round(cpu * 10) / 10,
+        mem_percent: Math.round(((p.rss as number) / mem) * 1000) / 10,
+      };
+    });
+    list.sort((a, b) => b.cpu_percent - a.cpu_percent);
+    return {
+      time: new Date().toISOString(),
+      total: list.length,
+      threads: list.reduce((n, p) => n + ((p as Obj).threads as number), 0),
+      processes: list,
+    };
+  }
+
   function json(res: ServerResponse, code: number, body: unknown) {
     res.statusCode = code;
     res.setHeader('Content-Type', 'application/json');
@@ -298,6 +363,7 @@ export function mockBackend(): Plugin {
           return json(res, 200, updateState);
         }
         if (req.method === 'GET' && path === '/status') return json(res, 200, latest);
+        if (req.method === 'GET' && path === '/processes') return json(res, 200, processesAnswer());
         if (req.method === 'POST' && path === '/oled/render') {
           try {
             const ans = await render(await body(req), config, vars);

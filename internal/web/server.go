@@ -99,6 +99,8 @@ type Server struct {
 	Vars *oled.Vars
 	// Wake wakes the OLED, such as (*control.OLED).Wake; nil does nothing.
 	Wake func()
+	// Processes lists the processes for /api/processes; nil answers 404.
+	Processes ProcessLister
 	// Hostname is the Pi's hostname, for the Host check (see guard).
 	Hostname string
 	// UI is the built web UI; nil serves a placeholder page.
@@ -181,6 +183,7 @@ func (s *Server) apiRoutes() []route {
 			writeJSON(w, http.StatusOK, s.hub.status())
 		}},
 		{"GET /api/history", s.history},
+		{"GET /api/processes", s.processes},
 		{"GET /api/oled/vars", s.getVars},
 		{"PATCH /api/oled/vars", s.patchVars},
 		{"POST /api/oled/render", s.renderOLED},

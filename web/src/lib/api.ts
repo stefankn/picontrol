@@ -1,4 +1,4 @@
-import type { Config, FieldError, History, Info, OLEDRenderAnswer, OLEDRenderRequest, OLEDVars, Patch, UpdateState } from './types';
+import type { Config, FieldError, History, Info, OLEDRenderAnswer, OLEDRenderRequest, OLEDVars, Patch, ProcessList, UpdateState } from './types';
 
 /** An error answer from the API. fields lists invalid config values. */
 export class APIError extends Error {
@@ -39,6 +39,8 @@ export const getUpdate = () => call<UpdateState>('GET', 'update');
 export const checkUpdate = () => call<UpdateState>('POST', 'update/check');
 /** The status samples of the last hour, those at or after from (unix seconds) if given. */
 export const getHistory = (from?: number) => call<History>('GET', 'history' + (from === undefined ? '' : `?from=${from}`));
+/** The running processes, busiest first. */
+export const getProcesses = () => call<ProcessList>('GET', 'processes');
 export const getConfig = () => call<Config>('GET', 'config');
 export const patchConfig = (patch: Patch) => call<Config>('PATCH', 'config', patch);
 /** Draws an OLED page, saved or not, as the display would. */

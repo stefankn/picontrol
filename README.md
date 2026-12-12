@@ -28,6 +28,7 @@ This is an unofficial project. It isn't affiliated with or endorsed by SunFounde
 - **Least privilege.** It runs as its own user, not as root. Only the thermal trip point files are made writable for it.
 - **Web UI** with these screens:
   - **Status:** temperatures, fan speeds, CPU, memory, disk and IP addresses.
+  - **Processes:** the running processes with their CPU and memory use, systemd unit or container, searchable and sortable.
   - **Fan:** curve editor and case fan mode.
   - **LEDs:** colour, effect, speed and brightness.
   - **Display:** pages, rotation and sleep timeout, a live preview, and an editor for your own pages.
@@ -178,6 +179,7 @@ picontrol serves its API on `server.listen` (default `:8081`). There is no login
 | `GET /api/config` | the config |
 | `PATCH /api/config` | change it with a JSON merge patch; `null` restores a default. Invalid values give 400 with `{"errors": [{"path", "message"}]}` |
 | `GET /api/status` | temperature, CPU fan, case fans, CPU, memory, disks, IPs |
+| `GET /api/processes` | the running processes with their CPU and memory use, busiest first |
 | `POST /api/oled/render` | draw a page, saved or not, as a PNG with the live values: `{"page": "mix"}` or `{"custom_page": {...}}` |
 | `GET /api/oled/vars` | the variables custom pages show with `{var:<name>}` |
 | `PATCH /api/oled/vars` | set variables (`{"vars": {"name": "value"}}`), delete them with `null`; optional `ttl_s` and `wake` |
