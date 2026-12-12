@@ -274,3 +274,52 @@ func TestButtonStopClosesDevice(t *testing.T) {
 		t.Error("device still open after Run returned")
 	}
 }
+
+func TestButtonToggles(t *testing.T) {
+	for _, tc := range []struct {
+		action string
+		enable func(config.Config) bool
+	}{
+		{"leds_toggle", func(c config.Config) bool { return c.LEDs.Enable }},
+		{"oled_toggle", func(c config.Config) bool { return c.OLED.Enable }},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			r := newButtonRig(t, func(b *config.Button) { b.Actions["click"] = tc.action })
+			if !tc.enable(r.store.Get()) {
+				t.Fatal("off by default")
+			}
+			r.start()
+			r.waitFor("open", func() bool { return r.dev(0) != nil })
+			d := r.dev(0)
+
+			r.click(d)
+			r.waitFor("off", func() bool { return !tc.enable(r.store.Get()) })
+			r.click(d)
+			r.waitFor("on", func() bool { return tc.enable(r.store.Get()) })
+		})
+	}
+}
+
+func TestButtonTogglesLEDsAndOLED(t *testing.T) {
+	r := newButtonRig(t, func(b *config.Button) { b.Actions["click"] = "leds_oled_toggle" })
+	state := func() string {
+		c := r.store.Get()
+		return fmt.Sprintf("leds=%v oled=%v", c.LEDs.Enable, c.OLED.Enable)
+	}
+	r.start()
+	r.waitFor("open", func() bool { return r.dev(0) != nil })
+	d := r.dev(0)
+
+	r.click(d) // both on: both go off
+	r.waitFor("both off", func() bool { return state() == "leds=false oled=false" })
+	r.click(d) // both off: both go on
+	r.waitFor("both on", func() bool { return state() == "leds=true oled=true" })
+
+	// One on: both go off.
+	if _, err := r.store.Update(func(c *config.Config) error { c.LEDs.Enable = false; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(60 * time.Millisecond) // past the double click window
+	r.click(d)
+	r.waitFor("both off again", func() bool { return state() == "leds=false oled=false" })
+}

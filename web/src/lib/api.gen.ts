@@ -429,7 +429,7 @@ export interface components {
         /** @enum {string} */
         ButtonGesture: "click" | "double_click" | "long_press" | "long_press_released";
         /** @enum {string} */
-        ButtonAction: "none" | "oled_next" | "oled_prev" | "show_shutdown_screen" | "shutdown" | "reboot";
+        ButtonAction: "none" | "oled_next" | "oled_prev" | "show_shutdown_screen" | "shutdown" | "reboot" | "leds_toggle" | "oled_toggle" | "leds_oled_toggle";
         /** @description A GPIO number on the 40-pin header. */
         Pin: number;
         /** @description The whole config. Its rules are those of internal/config/validate.go; the server reports a broken one as a 400 with `errors`. */

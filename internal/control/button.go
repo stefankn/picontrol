@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/stefankn/picontrol/internal/config"
@@ -84,7 +85,7 @@ func (b *Button) Run(ctx context.Context, store *config.Store) {
 		}
 	})
 	g := &Gestures{DoubleClick: b.DoubleClick, LongPress: b.LongPress}
-	r := buttonRunner{b: b, cfg: <-cfgs, g: g}
+	r := buttonRunner{b: b, store: store, cfg: <-cfgs, g: g}
 	defer r.close()
 
 	timer := time.NewTimer(time.Hour)
@@ -121,10 +122,11 @@ func (b *Button) Run(ctx context.Context, store *config.Store) {
 
 // buttonRunner is the state of one Run.
 type buttonRunner struct {
-	b   *Button
-	cfg buttonSettings
-	g   *Gestures
-	dev *openDevice
+	b     *Button
+	store *config.Store
+	cfg   buttonSettings
+	g     *Gestures
+	dev   *openDevice
 
 	retryAt time.Time
 	openErr string // last open error logged, so a retry doesn't repeat it
@@ -243,9 +245,36 @@ func (r *buttonRunner) act(gesture string) {
 		r.power("poweroff")
 	case "reboot":
 		r.power("reboot")
+	case "leds_toggle":
+		r.toggle("LEDs", ledsEnable)
+	case "oled_toggle":
+		r.toggle("OLED", oledEnable)
+	case "leds_oled_toggle":
+		r.toggle("LEDs and OLED", ledsEnable, oledEnable)
 	default:
 		slog.Warn("unknown power button action", "action", action)
 	}
+}
+
+func ledsEnable(c *config.Config) *bool { return &c.LEDs.Enable }
+func oledEnable(c *config.Config) *bool { return &c.OLED.Enable }
+
+// toggle switches the enable settings that fields point to: all off if
+// any is on, else all on. It saves them, so the controllers, the web UI
+// and the config file all follow.
+func (r *buttonRunner) toggle(what string, fields ...func(*config.Config) *bool) {
+	c, err := r.store.Update(func(c *config.Config) error {
+		on := !slices.ContainsFunc(fields, func(f func(*config.Config) *bool) bool { return *f(c) })
+		for _, f := range fields {
+			*f(c) = on
+		}
+		return nil
+	})
+	if err != nil {
+		slog.Warn("power button: switching the "+what+" failed", "err", err)
+		return
+	}
+	slog.Info("power button: "+what+" switched", "enable", *fields[0](&c))
 }
 
 func (r *buttonRunner) power(action string) {

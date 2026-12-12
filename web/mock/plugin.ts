@@ -68,7 +68,7 @@ const allowed = {
   oled_text_overflows: ['clip', 'scroll', 'shrink'],
   oled_bar_values: ['cpu', 'mem', 'disk'],
   button_gestures: ['click', 'double_click', 'long_press', 'long_press_released'],
-  button_actions: ['none', 'oled_next', 'oled_prev', 'show_shutdown_screen', 'shutdown', 'reboot'],
+  button_actions: ['none', 'oled_next', 'oled_prev', 'show_shutdown_screen', 'shutdown', 'reboot', 'leds_toggle', 'oled_toggle', 'leds_oled_toggle'],
 };
 
 const info = { version: 'mock', hat: '0306V10', fan_led: false, vibration_switch: false, fan_hyst_c: [5, 5, 5, 5], allowed };

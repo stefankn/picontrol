@@ -163,7 +163,7 @@ var (
 	// OLEDBarValues are what a bar can show, besides "disk:<name>".
 	OLEDBarValues  = []string{"cpu", "mem", "disk"}
 	ButtonGestures = []string{"click", "double_click", "long_press", "long_press_released"}
-	ButtonActions  = []string{"none", "oled_next", "oled_prev", "show_shutdown_screen", "shutdown", "reboot"}
+	ButtonActions  = []string{"none", "oled_next", "oled_prev", "show_shutdown_screen", "shutdown", "reboot", "leds_toggle", "oled_toggle", "leds_oled_toggle"}
 )
 
 // Clone returns a deep copy of c that shares no memory with it.

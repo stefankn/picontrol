@@ -21,6 +21,9 @@
     show_shutdown_screen: 'Show "power off" on the display',
     shutdown: 'Shut down',
     reboot: 'Reboot',
+    leds_toggle: 'Turn the LEDs on or off',
+    oled_toggle: 'Turn the display on or off',
+    leds_oled_toggle: 'Turn the LEDs and the display on or off',
   };
 
   const yesNo = (b: boolean) => (b ? 'yes' : 'no');

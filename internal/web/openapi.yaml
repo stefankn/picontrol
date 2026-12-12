@@ -661,7 +661,7 @@ components:
     ButtonGesture: { type: string, enum: [click, double_click, long_press, long_press_released] }
     ButtonAction:
       type: string
-      enum: [none, oled_next, oled_prev, show_shutdown_screen, shutdown, reboot]
+      enum: [none, oled_next, oled_prev, show_shutdown_screen, shutdown, reboot, leds_toggle, oled_toggle, leds_oled_toggle]
     Pin: { type: integer, minimum: 0, maximum: 27, description: A GPIO number on the 40-pin header. }
 
     Config:
