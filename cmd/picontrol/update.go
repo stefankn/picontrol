@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -24,7 +23,7 @@ const installedBinary = "/usr/local/bin/picontrol"
 // by running its install.sh (D14). If that fails, it puts the binary it
 // replaced back.
 func runUpdate(args []string) error {
-	flags := flag.NewFlagSet("update", flag.ExitOnError)
+	flags := newFlagSet("update")
 	check := flags.Bool("check", false, "only say whether a newer release is out")
 	want := flags.String("version", "", "install this release, such as v0.3.0, instead of the latest")
 	flags.Parse(args)

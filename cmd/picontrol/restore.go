@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -13,7 +12,7 @@ import (
 // restoreTrips writes back the CPU fan trip points the kernel had when
 // picontrol first ran in this boot. The uninstall script runs it.
 func restoreTrips(args []string) error {
-	flags := flag.NewFlagSet("restore-trips", flag.ExitOnError)
+	flags := newFlagSet("restore-trips")
 	stateDir := flags.String("state-dir", defaultStateDir, "directory picontrol keeps its state in")
 	root := flags.String("root", "/", "filesystem root to find sysfs in (for testing)")
 	flags.Parse(args)

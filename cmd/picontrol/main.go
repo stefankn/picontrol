@@ -10,6 +10,7 @@
 //	picontrol update [-check] [-version vX.Y.Z]
 //	                               install the latest release from GitHub (root)
 //	picontrol version              print the version
+//	picontrol help [command]       print the help, or a command's
 package main
 
 import (
@@ -35,26 +36,28 @@ import (
 )
 
 func main() {
+	// The service's flags are defined first, so that the help command lists
+	// them too.
+	configPath := flag.String("config", "/etc/picontrol/config.json", "path to the config file")
+	stateDir := flag.String("state-dir", defaultStateDir, "directory for state kept across restarts")
+	flag.Usage = mainUsage
+
 	if len(os.Args) > 1 {
-		sub := map[string]func([]string) error{
-			"probe":         probe,
-			"restore-trips": restoreTrips,
-			"grant-trips":   grantTrips,
-			"update":        runUpdate,
-			"version":       printVersion,
-		}[os.Args[1]]
-		if sub != nil {
-			if err := sub(os.Args[2:]); err != nil {
-				fmt.Fprintf(os.Stderr, "picontrol %s: %v\n", os.Args[1], err)
+		if c, ok := lookupCommand(os.Args[1]); ok {
+			if err := c.run(os.Args[2:]); err != nil {
+				fmt.Fprintf(os.Stderr, "picontrol %s: %v\n", c.name, err)
 				os.Exit(1)
 			}
 			return
 		}
 	}
 
-	configPath := flag.String("config", "/etc/picontrol/config.json", "path to the config file")
-	stateDir := flag.String("state-dir", defaultStateDir, "directory for state kept across restarts")
 	flag.Parse()
+	if flag.NArg() > 0 {
+		fmt.Fprintf(os.Stderr, "picontrol: unknown command %q\n\n", flag.Arg(0))
+		flag.Usage()
+		os.Exit(2)
+	}
 
 	// journald adds its own timestamps.
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
@@ -81,7 +84,12 @@ func main() {
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-func printVersion([]string) error {
+func printVersion(args []string) error {
+	fs := newFlagSet("version")
+	fs.Parse(args)
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
 	fmt.Println(version)
 	return nil
 }

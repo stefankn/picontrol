@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -23,7 +22,7 @@ import (
 // probe prints the hardware picontrol finds. It only reads, needs no root
 // and doesn't touch the config, so it can run beside other software.
 func probe(args []string) error {
-	fs := flag.NewFlagSet("probe", flag.ExitOnError)
+	fs := newFlagSet("probe")
 	watch := fs.Duration("watch", 0, "repeat the status line at this interval, such as 1s")
 	root := fs.String("root", "/", "filesystem root to read sysfs from (for testing)")
 	fs.Parse(args)

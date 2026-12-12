@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"os/user"
 	"strconv"
@@ -14,7 +13,7 @@ import (
 // points. The systemd unit runs it as root before each start, since sysfs
 // resets the permissions at boot (D7).
 func grantTrips(args []string) error {
-	flags := flag.NewFlagSet("grant-trips", flag.ExitOnError)
+	flags := newFlagSet("grant-trips")
 	group := flags.String("group", "picontrol", "group that gets write access")
 	root := flags.String("root", "/", "filesystem root to find sysfs in (for testing)")
 	flags.Parse(args)
