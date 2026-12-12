@@ -123,8 +123,17 @@ func sign(n int) int {
 
 // text draws s with the top of its capital letters at y.
 func (c canvas) text(x, y, size int, s string) {
+	c.textIn(c.img.Bounds(), x, y, size, s)
+}
+
+// textIn draws s like text, but only inside clip.
+func (c canvas) textIn(clip image.Rectangle, x, y, size int, s string) {
+	dst, ok := c.img.SubImage(clip).(*image.Gray)
+	if !ok || dst.Bounds().Empty() {
+		return
+	}
 	f := face(size)
-	d := font.Drawer{Dst: c.img, Src: image.White, Face: f}
+	d := font.Drawer{Dst: dst, Src: image.White, Face: f}
 	capTop := f.Metrics().CapHeight.Ceil()
 	d.Dot = fixed.P(x, y+capTop)
 	d.DrawString(s)

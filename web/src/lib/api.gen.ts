@@ -348,17 +348,22 @@ export interface components {
             x2?: number;
             /** @description line: where it ends. */
             y2?: number;
-            /** @description bar (at least 3), rect: the width. */
+            /** @description bar (at least 3), rect: the width. text, optional: the width of the box the text stays in, from x; without it, the box is the room `align` leaves (x to the right edge for left, the left edge to x for right, both sides of x for center). */
             w?: number;
             /** @description bar (at least 3), rect: the height. */
             h?: number;
             /** @description text: the height in pixels. Required. */
             size?: number;
             /**
-             * @description text: which part of the text is at x. Left when left out.
+             * @description text: which part of the text is at x, or, with w, where in its box. Left when left out.
              * @enum {string}
              */
             align?: "left" | "center" | "right";
+            /**
+             * @description text: what text wider than its box does. clip (when left out): it's cut off. scroll: it pauses 2 s, then runs left at 25 px/s and comes round again after a gap; it starts over when the text changes. Text that fits stays still. shrink: it is drawn smaller, down to 10 px, then cut off.
+             * @enum {string}
+             */
+            overflow?: "clip" | "scroll" | "shrink";
             /**
              * @description text: what to show. Placeholders in braces show live values: {cpu}, {temp}, {mem} (percentages and the temperature in `temperature_unit`), {mem_used}, {fan_rpm}, {ip} (each IP in turn, every `scroll_interval_s`), {hostname}, {uptime}, {time} (15:04), {date} (2006-01-02), {disk} (the root disk's use) and {disk:<name>}, such as {disk:sda}, and {var:<name>}, a variable set with PATCH /api/oled/vars. A value that isn't known or set shows "--". Write {{ and }} for braces.
              * @example CPU {cpu}  {temp}

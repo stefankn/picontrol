@@ -17,6 +17,7 @@ func TestValidCustomPage(t *testing.T) {
 	c := Default()
 	withPage(&c, "home",
 		OLEDElement{Type: "text", X: 64, Size: 14, Align: "center", Text: "{hostname} {{x}} {disk:sda}"},
+		OLEDElement{Type: "text", X: 24, Y: 22, W: 104, Size: 14, Text: "{var:artist}", Overflow: "scroll"},
 		OLEDElement{Type: "icon", Y: 22, Icon: "cpu_small"},
 		OLEDElement{Type: "bar", Y: 52, W: 128, H: 8, Value: "disk:nvme0n1"},
 		OLEDElement{Type: "line", Y: 19, X2: 127, Y2: 19},
@@ -108,8 +109,8 @@ func TestValidateRejects(t *testing.T) {
 		}, []string{"oled.custom_pages.home.elements"}},
 		{"element type", func(c *Config) { withPage(c, "home", OLEDElement{Type: "circle"}) }, []string{"oled.custom_pages.home.elements[0].type"}},
 		{"field of another type", func(c *Config) {
-			withPage(c, "home", OLEDElement{Type: "text", Size: 14, Icon: "cpu", W: 3})
-		}, []string{"oled.custom_pages.home.elements[0].w", "oled.custom_pages.home.elements[0].icon"}},
+			withPage(c, "home", OLEDElement{Type: "text", Size: 14, Icon: "cpu", H: 3})
+		}, []string{"oled.custom_pages.home.elements[0].h", "oled.custom_pages.home.elements[0].icon"}},
 		{"off screen", func(c *Config) {
 			withPage(c, "home", OLEDElement{Type: "line", X: 128, Y: -1, X2: 200})
 		}, []string{"oled.custom_pages.home.elements[0].x", "oled.custom_pages.home.elements[0].y", "oled.custom_pages.home.elements[0].x2"}},
@@ -126,6 +127,15 @@ func TestValidateRejects(t *testing.T) {
 		{"variable name", func(c *Config) {
 			withPage(c, "home", OLEDElement{Type: "text", Size: 12, Text: "{var:Song Title}"})
 		}, []string{"oled.custom_pages.home.elements[0].text"}},
+		{"text overflow", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "text", Size: 12, Overflow: "wrap"})
+		}, []string{"oled.custom_pages.home.elements[0].overflow"}},
+		{"text box past the edge", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "text", X: 24, Size: 12, W: 105})
+		}, []string{"oled.custom_pages.home.elements[0].w"}},
+		{"overflow on an icon", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "icon", Icon: "cpu", Overflow: "scroll"})
+		}, []string{"oled.custom_pages.home.elements[0].overflow"}},
 		{"icon", func(c *Config) { withPage(c, "home", OLEDElement{Type: "icon", Icon: "rocket"}) }, []string{"oled.custom_pages.home.elements[0].icon"}},
 		{"bar value", func(c *Config) {
 			withPage(c, "home", OLEDElement{Type: "bar", W: 10, H: 3, Value: "temp"}, OLEDElement{Type: "bar", W: 10, H: 3, Value: "disk:"})

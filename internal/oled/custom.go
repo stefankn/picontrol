@@ -19,21 +19,17 @@ var icons = map[string]icon{
 	"cpu_small": iconCPUSmall, "temp_small": iconTempSmall, "ram_small": iconRAMSmall,
 }
 
-// custom draws a custom page's elements in order. The config was
-// validated, so an element it can't draw is skipped.
-func custom(c canvas, p config.OLEDCustomPage, s Snapshot, opt Options, t time.Duration) {
-	for _, e := range p.Elements {
+// custom draws the elements of custom page name in order, and returns
+// whether any of them moves. The config was validated, so an element it
+// can't draw is skipped.
+func custom(c canvas, name string, p config.OLEDCustomPage, s Snapshot, opt Options, t time.Duration) (moving bool) {
+	for i, e := range p.Elements {
 		switch e.Type {
 		case "text":
 			text := fillText(e.Text, s, opt, t)
-			x := e.X
-			switch e.Align {
-			case "center":
-				x -= textWidth(e.Size, text) / 2
-			case "right":
-				x -= textWidth(e.Size, text)
+			if drawText(c, e, text, opt.Motion.since(name, i, text, t)) {
+				moving = true
 			}
-			c.text(x, e.Y, e.Size, text)
 		case "icon":
 			if ic, ok := icons[e.Icon]; ok {
 				c.icon(e.X, e.Y, ic)
@@ -50,6 +46,7 @@ func custom(c canvas, p config.OLEDCustomPage, s Snapshot, opt Options, t time.D
 			}
 		}
 	}
+	return moving
 }
 
 // fillText replaces the placeholders in text with their values.

@@ -528,13 +528,32 @@ components:
         y: { type: integer, minimum: 0, maximum: 63, description: "The top; for text, the top of the capital letters." }
         x2: { type: integer, minimum: 0, maximum: 127, description: "line: where it ends." }
         y2: { type: integer, minimum: 0, maximum: 63, description: "line: where it ends." }
-        w: { type: integer, minimum: 1, maximum: 128, description: "bar (at least 3), rect: the width." }
+        w:
+          type: integer
+          minimum: 1
+          maximum: 128
+          description: >
+            bar (at least 3), rect: the width. text, optional: the width of
+            the box the text stays in, from x; without it, the box is the
+            room `align` leaves (x to the right edge for left, the left edge
+            to x for right, both sides of x for center).
         h: { type: integer, minimum: 1, maximum: 64, description: "bar (at least 3), rect: the height." }
         size: { type: integer, minimum: 8, maximum: 32, description: "text: the height in pixels. Required." }
         align:
           type: string
           enum: [left, center, right]
-          description: "text: which part of the text is at x. Left when left out."
+          description: >
+            text: which part of the text is at x, or, with w, where in its
+            box. Left when left out.
+        overflow:
+          type: string
+          enum: [clip, scroll, shrink]
+          description: >
+            text: what text wider than its box does. clip (when left out):
+            it's cut off. scroll: it pauses 2 s, then runs left at 25 px/s
+            and comes round again after a gap; it starts over when the text
+            changes. Text that fits stays still. shrink: it is drawn
+            smaller, down to 10 px, then cut off.
         text:
           type: string
           maxLength: 128

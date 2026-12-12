@@ -146,7 +146,7 @@ func (v *validator) element(path string, e OLEDElement) {
 		return
 	}
 	used := map[string][]string{
-		"text": {"size", "align", "text"},
+		"text": {"size", "align", "text", "w", "overflow"},
 		"icon": {"icon"},
 		"bar":  {"w", "h", "value"},
 		"line": {"x2", "y2"},
@@ -158,7 +158,7 @@ func (v *validator) element(path string, e OLEDElement) {
 	}{
 		{"x2", e.X2 != 0}, {"y2", e.Y2 != 0}, {"w", e.W != 0}, {"h", e.H != 0},
 		{"size", e.Size != 0}, {"align", e.Align != ""}, {"text", e.Text != ""},
-		{"icon", e.Icon != ""}, {"value", e.Value != ""}, {"fill", e.Fill},
+		{"icon", e.Icon != ""}, {"value", e.Value != ""}, {"fill", e.Fill}, {"overflow", e.Overflow != ""},
 	} {
 		if f.set && !slices.Contains(used, f.name) {
 			v.add(path+"."+f.name, "is not used by a "+e.Type+" element")
@@ -171,6 +171,10 @@ func (v *validator) element(path string, e OLEDElement) {
 	case "text":
 		v.rangeInt(path+".size", e.Size, MinTextSize, MaxTextSize)
 		v.oneOf(path+".align", e.Align, OLEDTextAligns)
+		v.oneOf(path+".overflow", e.Overflow, OLEDTextOverflows)
+		if e.W != 0 {
+			v.rangeInt(path+".w", e.W, 1, max(ssd1306.Width-e.X, 1))
+		}
 		if len(e.Text) > MaxTextLength {
 			v.add(path+".text", fmt.Sprintf("must be at most %d bytes", MaxTextLength))
 		} else if _, err := ParseText(e.Text); err != nil {

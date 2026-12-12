@@ -213,13 +213,15 @@ curl -X PATCH -H 'Content-Type: application/json' http://pi.local:8081/api/confi
 
 | Element | Fields |
 |---|---|
-| `text` | `x`, `y` (the top of the capital letters), `size` (8–32 px), `align` (`left`, `center` or `right` of `x`), `text` |
+| `text` | `x`, `y` (the top of the capital letters), `size` (8–32 px), `align` (`left`, `center` or `right` of `x`), `text`, and optionally `w` (a box from `x`) and `overflow` (`clip`, `scroll` or `shrink`) |
 | `icon` | `x`, `y`, `icon`: `cpu`, `temp`, `ram`, `fan` (24 px), `lan`, `wifi`, `error`, `power`, `sd`, `nvme`, `usb`, `cpu_small`, `temp_small`, `ram_small` (20 px) |
 | `bar` | `x`, `y`, `w`, `h`, `value`: `cpu`, `mem`, `disk` (the root disk) or `disk:<name>` |
 | `line` | from `x`, `y` to `x2`, `y2` |
 | `rect` | `x`, `y`, `w`, `h`, `fill` |
 
-Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}`, `{disk:<name>}`, such as `{disk:sda}`, and `{var:<name>}`, a variable set through the API (see below). A value that isn't known or set shows `--`; `{{` and `}}` are braces. Text past the edge of the screen is cut off. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
+Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}`, `{disk:<name>}`, such as `{disk:sda}`, and `{var:<name>}`, a variable set through the API (see below). A value that isn't known or set shows `--`; `{{` and `}}` are braces. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
+
+Text that is wider than its box is cut off, unless `overflow` says otherwise. The box runs from `x` to the right edge for left-aligned text (from the left edge to `x` for `right`, both sides of `x` for `center`); `w` makes it `x` to `x+w`, with `align` inside it, so text can sit beside an icon without running over it. With `"overflow": "scroll"`, text that doesn't fit pauses for 2 s, then runs left and comes round again, like a car radio's display; it starts over when the text changes, and the display redraws 10 times a second while it moves. With `"overflow": "shrink"`, it is drawn in smaller type, down to 10 px.
 
 #### Variables
 
@@ -231,8 +233,8 @@ For example, the current song of an MPD radio, on a page such as:
 {"elements": [
   {"type": "text", "x": 0, "y": 0, "size": 10, "text": "NOW PLAYING"},
   {"type": "line", "x": 0, "y": 14, "x2": 127, "y2": 14},
-  {"type": "text", "x": 0, "y": 22, "size": 14, "text": "{var:artist}"},
-  {"type": "text", "x": 0, "y": 44, "size": 12, "text": "{var:title}"}
+  {"type": "text", "x": 0, "y": 22, "size": 14, "text": "{var:artist}", "overflow": "shrink"},
+  {"type": "text", "x": 0, "y": 44, "size": 12, "text": "{var:title}", "overflow": "scroll"}
 ]}
 ```
 

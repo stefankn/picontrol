@@ -85,6 +85,39 @@ func TestShow(t *testing.T) {
 	if err := d.Show(img); err != nil || len(bus.writes) != 0 {
 		t.Errorf("unchanged frame sent again: %d writes, err %v", len(bus.writes), err)
 	}
+
+	// Only the pages from the first to the last changed one are sent.
+	for _, tc := range []struct {
+		ys          []int // rows to light, besides (3, 0)
+		first, last byte
+	}{
+		{[]int{27}, 3, 3},
+		{[]int{20, 40}, 2, 5},
+	} {
+		next := blank()
+		next.SetGray(3, 0, color.Gray{255})
+		for _, y := range tc.ys {
+			next.SetGray(10, y, color.Gray{255})
+		}
+		bus.writes = nil
+		if err := d.Show(next); err != nil {
+			t.Fatal(err)
+		}
+		n := int(tc.last-tc.first) + 1
+		if len(bus.writes) != 1+n || !bytes.Equal(bus.writes[0], []byte{ctrlCommand, 0x21, 0, 127, 0x22, tc.first, tc.last}) {
+			t.Fatalf("rows %v: %d writes, window % x; want pages %d to %d", tc.ys, len(bus.writes), bus.writes[0], tc.first, tc.last)
+		}
+		y := tc.ys[0]
+		if got := bus.writes[1+y/8-int(tc.first)][1+10]; got != 1<<(y%8) {
+			t.Errorf("rows %v: pixel (10,%d) = %08b", tc.ys, y, got)
+		}
+		bus.writes = nil
+		if err := d.Show(img); err != nil { // back, for the next case
+			t.Fatal(err)
+		}
+	}
+
+	bus.writes = nil
 	d.SetRotation(180)
 	if err := d.Show(img); err != nil || len(bus.writes) != 9 {
 		t.Errorf("rotation change didn't resend: %d writes, err %v", len(bus.writes), err)

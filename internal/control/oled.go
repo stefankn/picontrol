@@ -57,15 +57,19 @@ type OLED struct {
 	Sample func() oled.Snapshot
 	// Vars are the variables custom pages show; nil for none.
 	Vars *oled.Vars
-	// Tick is how often the page is redrawn.
-	Tick          time.Duration
+	// Tick is how often the page is redrawn, and how often Sample is
+	// called.
+	Tick time.Duration
+	// FrameTick is how often a page with moving text is redrawn.
+	FrameTick     time.Duration
 	RetryInterval time.Duration
 
 	eventsOnce sync.Once
 	events     chan oledEvent
 }
 
-// NewOLED returns an OLED on the real I2C display, redrawn every second.
+// NewOLED returns an OLED on the real I2C display, redrawn every second,
+// or 10 times a second while text scrolls.
 func NewOLED(sample func() oled.Snapshot) *OLED {
 	return &OLED{
 		Open: func(bus, addr int) (Display, error) {
@@ -77,6 +81,7 @@ func NewOLED(sample func() oled.Snapshot) *OLED {
 		},
 		Sample:        sample,
 		Tick:          time.Second,
+		FrameTick:     100 * time.Millisecond,
 		RetryInterval: 10 * time.Second,
 	}
 }
@@ -159,6 +164,13 @@ type oledRunner struct {
 	awake     bool
 	wokeAt    time.Time // the sleep timeout counts from here
 	shutdown  bool      // the power off screen is up
+	moving    bool      // the page has scrolling text
+
+	// The last sample, taken at most every Tick: sampling 10 times a
+	// second while text scrolls would make the CPU use noisy.
+	snap      oled.Snapshot
+	sampledAt time.Time
+	motion    *oled.Motion
 
 	retryAt time.Time
 	openErr string
@@ -282,6 +294,7 @@ func (r *oledRunner) step(now time.Time) {
 		r.sleep()
 	}
 	var img *image.Gray
+	r.moving = false
 	switch {
 	case !r.awake:
 		return
@@ -291,11 +304,18 @@ func (r *oledRunner) step(now time.Time) {
 		return
 	default:
 		opt := oled.Options{Fahrenheit: r.cfg.Fahrenheit, Scroll: r.cfg.Scroll, Custom: r.cfg.Custom}
-		snap := r.o.Sample()
+		if r.sampledAt.IsZero() || now.Sub(r.sampledAt) >= r.o.Tick || now.Before(r.sampledAt) {
+			r.snap, r.sampledAt = r.o.Sample(), now
+		}
+		snap := r.snap
 		if r.o.Vars != nil {
 			snap.Vars = r.o.Vars.Values(now)
 		}
-		img = oled.Render(r.cfg.Pages[r.page], snap, opt, now.Sub(r.pageStart))
+		if r.motion == nil {
+			r.motion = oled.NewMotion()
+		}
+		opt.Motion = r.motion
+		img, r.moving = oled.RenderFrame(r.cfg.Pages[r.page], snap, opt, now.Sub(r.pageStart))
 	}
 	if err := r.display.Show(img); err != nil {
 		if err.Error() != r.showErr {
@@ -318,11 +338,15 @@ func (r *oledRunner) wait(now time.Time) time.Duration {
 		return time.Hour // until an event wakes it
 	case r.shutdown:
 		return time.Hour // until an event takes it down
-	case r.cfg.Sleep > 0:
-		return max(min(r.o.Tick, r.wokeAt.Add(r.cfg.Sleep).Sub(now)), time.Millisecond)
-	default:
-		return r.o.Tick
 	}
+	tick := r.o.Tick
+	if r.moving && r.o.FrameTick > 0 {
+		tick = min(tick, r.o.FrameTick)
+	}
+	if r.cfg.Sleep > 0 {
+		return max(min(tick, r.wokeAt.Add(r.cfg.Sleep).Sub(now)), time.Millisecond)
+	}
+	return tick
 }
 
 // close blanks the display, switches it off and releases the bus.

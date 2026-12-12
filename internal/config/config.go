@@ -109,14 +109,18 @@ type OLEDElement struct {
 	// X2 and Y2 are where a line ends.
 	X2 int `json:"x2,omitempty"`
 	Y2 int `json:"y2,omitempty"`
-	// W and H are the size of a bar or rect.
+	// W and H are the size of a bar or rect. For text, W is optional: the
+	// width of the box the text stays in, from X.
 	W int `json:"w,omitempty"`
 	H int `json:"h,omitempty"`
 	// Size is the text's height in pixels.
 	Size int `json:"size,omitempty"`
 	// Align is "left" (also when empty), "center" or "right": which part
-	// of the text is at X.
+	// of the text is at X, or where in its box when W is set.
 	Align string `json:"align,omitempty"`
+	// Overflow is what text that doesn't fit its box does: "clip" (also
+	// when empty), "scroll" or "shrink".
+	Overflow string `json:"overflow,omitempty"`
 	// Text may hold placeholders such as {cpu}; see ParseText.
 	Text string `json:"text,omitempty"`
 	// Icon is one of OLEDIcons.
@@ -144,10 +148,11 @@ var (
 	OLEDRotations = []int{0, 180}
 	OLEDPages     = []string{"mix", "performance", "ips", "disk"}
 	// OLEDCustomPrefix starts a custom page's entry in Pages.
-	OLEDCustomPrefix = "custom:"
-	OLEDElementTypes = []string{"text", "icon", "bar", "line", "rect"}
-	OLEDTextAligns   = []string{"", "left", "center", "right"}
-	OLEDIcons        = []string{
+	OLEDCustomPrefix  = "custom:"
+	OLEDElementTypes  = []string{"text", "icon", "bar", "line", "rect"}
+	OLEDTextAligns    = []string{"", "left", "center", "right"}
+	OLEDTextOverflows = []string{"", "clip", "scroll", "shrink"}
+	OLEDIcons         = []string{
 		"cpu", "temp", "ram", "fan", // 24 px
 		"lan", "wifi", "error", "power", "sd", "nvme", "usb", "cpu_small", "temp_small", "ram_small", // 20 px
 	}

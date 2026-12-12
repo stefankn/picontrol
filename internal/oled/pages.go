@@ -40,6 +40,9 @@ type Options struct {
 	Scroll time.Duration
 	// Custom holds the custom pages by name.
 	Custom map[string]config.OLEDCustomPage
+	// Motion restarts scrolling text when it changes; nil starts it at
+	// page time 0.
+	Motion *Motion
 }
 
 // renderMu serialises Render: font faces keep scratch buffers and may not
@@ -51,6 +54,14 @@ var renderMu sync.Mutex
 // which IPs or disks are on screen. An unknown page is blank. It is safe to
 // call from several goroutines.
 func Render(page string, s Snapshot, opt Options, t time.Duration) *image.Gray {
+	img, _ := RenderFrame(page, s, opt, t)
+	return img
+}
+
+// RenderFrame is Render, and also returns whether the page moves: whether
+// it has scrolling text that doesn't fit, so that it needs redrawing more
+// often than its figures change.
+func RenderFrame(page string, s Snapshot, opt Options, t time.Duration) (img *image.Gray, moving bool) {
 	renderMu.Lock()
 	defer renderMu.Unlock()
 	c := newCanvas()
@@ -65,10 +76,10 @@ func Render(page string, s Snapshot, opt Options, t time.Duration) *image.Gray {
 		disks(c, s, opt, t)
 	default:
 		if name, ok := strings.CutPrefix(page, config.OLEDCustomPrefix); ok {
-			custom(c, opt.Custom[name], s, opt, t)
+			moving = custom(c, name, opt.Custom[name], s, opt, t)
 		}
 	}
-	return c.finish()
+	return c.finish(), moving
 }
 
 // PowerOff draws the screen shown while the power button is held for a

@@ -295,6 +295,57 @@ func TestOLEDVars(t *testing.T) {
 	}
 }
 
+func TestOLEDFrameRate(t *testing.T) {
+	long := map[string]config.OLEDCustomPage{"p": {Elements: []config.OLEDElement{
+		{Type: "text", X: 0, Y: 10, Size: 14, Text: "A title far too long for the screen", Overflow: "scroll"},
+	}}}
+	still := map[string]config.OLEDCustomPage{"p": {Elements: []config.OLEDElement{
+		{Type: "text", X: 0, Y: 10, Size: 14, Text: "Short", Overflow: "scroll"},
+	}}}
+	r := newOLEDRig(t, func(c *config.OLED) {
+		c.CustomPages = long
+		c.Pages = []string{"custom:p"}
+	})
+	var mu sync.Mutex
+	samples := 0
+	r.o.Sample = func() oled.Snapshot {
+		mu.Lock()
+		samples++
+		mu.Unlock()
+		return fixedSnapshot()
+	}
+	r.o.Tick, r.o.FrameTick = 200*time.Millisecond, 5*time.Millisecond
+	count := func() (shows, sampled int) {
+		d := r.display(0)
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		mu.Lock()
+		defer mu.Unlock()
+		return d.shows, samples
+	}
+	r.start()
+	r.waitFor("open", func() bool { return r.display(0) != nil })
+
+	shows0, samples0 := count()
+	time.Sleep(300 * time.Millisecond)
+	shows1, samples1 := count()
+	if n := shows1 - shows0; n < 15 {
+		t.Errorf("scrolling: %d frames in 300 ms; want about 60", n)
+	}
+	if n := samples1 - samples0; n > 3 {
+		t.Errorf("scrolling: %d samples in 300 ms; want at most 2 (one per Tick)", n)
+	}
+
+	r.update(func(c *config.OLED) { c.CustomPages = still })
+	time.Sleep(50 * time.Millisecond) // the change's own redraw
+	shows2, _ := count()
+	time.Sleep(300 * time.Millisecond)
+	shows3, _ := count()
+	if n := shows3 - shows2; n > 3 {
+		t.Errorf("not moving: %d frames in 300 ms; want about 1 (one per Tick)", n)
+	}
+}
+
 func TestOLEDStop(t *testing.T) {
 	r := newOLEDRig(t, nil)
 	r.start()

@@ -67,20 +67,32 @@ func (d *Display) SetRotation(degrees int) {
 }
 
 // Show puts img on the panel. A pixel is lit when its value is 128 or more.
-// A frame identical to the last one isn't sent again.
+// Only the pages (rows of 8 pixels) from the first to the last that
+// changed since the last frame are sent, so a scrolling line costs a
+// fraction of a whole frame on the bus; an identical frame isn't sent.
 func (d *Display) Show(img *image.Gray) error {
 	buf := Pack(img, d.rotate180)
-	if bytes.Equal(buf, d.last) {
-		return nil
+	first, last := 0, pages-1
+	if d.last != nil {
+		for first < pages && bytes.Equal(page(buf, first), page(d.last, first)) {
+			first++
+		}
+		if first == pages {
+			return nil
+		}
+		for bytes.Equal(page(buf, last), page(d.last, last)) {
+			last--
+		}
 	}
-	// Window over the whole panel; the data then fills it page by page.
-	if err := d.command(0x21, 0, Width-1, 0x22, 0, pages-1); err != nil {
+	// A window over those pages; the data then fills it page by page.
+	if err := d.command(0x21, 0, Width-1, 0x22, byte(first), byte(last)); err != nil {
+		d.last = nil
 		return err
 	}
 	msg := make([]byte, 1+Width)
 	msg[0] = ctrlData
-	for p := range pages {
-		copy(msg[1:], buf[p*Width:(p+1)*Width])
+	for p := first; p <= last; p++ {
+		copy(msg[1:], page(buf, p))
 		if _, err := d.w.Write(msg); err != nil {
 			d.last = nil
 			return fmt.Errorf("write display: %w", err)
@@ -89,6 +101,9 @@ func (d *Display) Show(img *image.Gray) error {
 	d.last = buf
 	return nil
 }
+
+// page returns page p of a packed frame.
+func page(buf []byte, p int) []byte { return buf[p*Width : (p+1)*Width] }
 
 // Clear blanks the panel.
 func (d *Display) Clear() error { return d.Show(image.NewGray(image.Rect(0, 0, Width, Height))) }
