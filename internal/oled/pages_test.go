@@ -37,6 +37,7 @@ func sample() Snapshot {
 		Hostname: "radio-pi",
 		Uptime:   76*time.Hour + 12*time.Minute,
 		Now:      time.Date(2026, 12, 12, 9, 5, 0, 0, time.UTC),
+		Vars:     map[string]string{"artist": "Daft Punk", "title": "Something About Us"},
 	}
 }
 

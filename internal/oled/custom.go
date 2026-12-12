@@ -111,6 +111,10 @@ func value(p config.TextPart, s Snapshot, opt Options, t time.Duration) string {
 		if d, ok := findDisk(s.Disks, p.Arg); ok {
 			return sizes(d.Used, d.Total)
 		}
+	case "var":
+		if v := s.Vars[p.Arg]; v != "" {
+			return v
+		}
 	}
 	return unknown
 }

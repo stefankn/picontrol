@@ -39,6 +39,8 @@ tags:
     description: The settings, saved to /etc/picontrol/config.json and applied at once.
   - name: status
     description: What picontrol and the hardware report.
+  - name: display
+    description: Variables for the OLED's custom pages, set by scripts.
   - name: system
     description: Power off, reboot, restart picontrol.
   - name: meta
@@ -152,7 +154,7 @@ paths:
                 errors: [{ path: leds.brightness, message: must be between 0 and 100 }]
         "403": { $ref: "#/components/responses/Forbidden" }
         "413":
-          description: The patch is larger than 64 KiB.
+          description: The patch is larger than 256 KiB.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -204,6 +206,75 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/oled/vars:
+    get:
+      tags: [display]
+      operationId: getOLEDVars
+      summary: The OLED variables
+      description: >
+        The variables set with PATCH that haven't expired. Custom pages show
+        them with `{var:<name>}`. They are kept in memory only and are
+        lost when picontrol restarts.
+      responses:
+        "200":
+          description: The variables.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OLEDVars" }
+        "404":
+          description: This picontrol has no OLED variables.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+    patch:
+      tags: [display]
+      operationId: patchOLEDVars
+      summary: Set or delete OLED variables
+      description: |
+        Sets the variables named in `vars` and deletes those given as null;
+        the others stay as they are, so several scripts can each keep their
+        own. Nothing is saved to disk. If any name or value is invalid,
+        nothing changes and the answer lists each problem.
+
+        Names are 1 to 32 of a-z, 0-9 and _. Values are strings of at most
+        256 bytes; control characters such as newlines become spaces. At
+        most 32 variables are kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OLEDVarsPatch" }
+            example: { vars: { artist: Daft Punk, title: Something About Us }, ttl_s: 900, wake: true }
+      responses:
+        "200":
+          description: The variables after the patch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OLEDVars" }
+        "400":
+          description: >
+            The body is not a JSON object, or a key, name or value is
+            invalid; then `errors` lists each one.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error: invalid variables
+                errors: [{ path: vars.Artist, message: "the name must be 1 to 32 of a-z, 0-9 and _" }]
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: This picontrol has no OLED variables.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: The patch is larger than 16 KiB.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "421": { $ref: "#/components/responses/MisdirectedRequest" }
   /api/system/{action}:
     post:
@@ -309,7 +380,7 @@ components:
       properties:
         error: { type: string }
         errors:
-          description: Only for an invalid config; every invalid value.
+          description: Only for an invalid config or invalid variables; every invalid value.
           type: array
           items: { $ref: "#/components/schemas/FieldError" }
     FieldError:
@@ -391,6 +462,44 @@ components:
       type: string
       pattern: "^(mix|performance|ips|disk|custom:[a-z0-9][a-z0-9_-]{0,31})$"
       examples: [mix, "custom:home"]
+    OLEDVarsPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        vars:
+          description: Names to set, with their values; null deletes a variable.
+          type: object
+          propertyNames: { pattern: "^[a-z0-9_]{1,32}$" }
+          additionalProperties:
+            oneOf:
+              - { type: string, maxLength: 256 }
+              - { type: "null" }
+        ttl_s:
+          type: integer
+          minimum: 1
+          maximum: 604800
+          description: >
+            The variables this request sets expire after this many seconds.
+            Without it, they stay until changed, deleted or picontrol
+            restarts.
+        wake:
+          type: boolean
+          description: Wake the display, if it sleeps, so the change is seen.
+    OLEDVars:
+      type: object
+      required: [vars]
+      properties:
+        vars:
+          type: object
+          additionalProperties:
+            type: object
+            required: [value]
+            properties:
+              value: { type: string }
+              expires_at:
+                type: string
+                format: date-time
+                description: When it expires; left out when it doesn't.
     OLEDCustomPage:
       description: A page drawn from elements, in order, on the 128×64 screen.
       type: object
@@ -435,8 +544,9 @@ components:
             `temperature_unit`), {mem_used}, {fan_rpm}, {ip} (each IP in
             turn, every `scroll_interval_s`), {hostname}, {uptime}, {time}
             (15:04), {date} (2006-01-02), {disk} (the root disk's use) and
-            {disk:<name>}, such as {disk:sda}. A value that isn't known
-            shows "--". Write {{ and }} for braces.
+            {disk:<name>}, such as {disk:sda}, and {var:<name>}, a
+            variable set with PATCH /api/oled/vars. A value that isn't known
+            or set shows "--". Write {{ and }} for braces.
           examples: ["CPU {cpu}  {temp}"]
         icon:
           type: string

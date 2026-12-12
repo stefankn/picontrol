@@ -21,9 +21,10 @@ type Snapshot struct {
 	FanRPM     int // -1 when unknown
 	IPs        []stats.IP
 	Disks      []stats.Disk
-	Hostname   string        // "" when unknown
-	Uptime     time.Duration // -1 when unknown
-	Now        time.Time     // zero when unknown
+	Hostname   string            // "" when unknown
+	Uptime     time.Duration     // -1 when unknown
+	Now        time.Time         // zero when unknown
+	Vars       map[string]string // set through the API; see Vars
 }
 
 // Unknown returns a Snapshot with every figure missing.

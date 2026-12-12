@@ -2,7 +2,17 @@
 // and tells subscribers when it changes.
 package config
 
-import "maps"
+import (
+	"maps"
+	"regexp"
+)
+
+// OLEDVarNamePattern is what the name of an OLED variable, set through the
+// API and shown with {var:<name>}, must match.
+const OLEDVarNamePattern = `^[a-z0-9_]{1,32}$`
+
+// VarNameRE is OLEDVarNamePattern compiled.
+var VarNameRE = regexp.MustCompile(OLEDVarNamePattern)
 
 // Config is the whole config file. Each section belongs to one driver.
 type Config struct {
@@ -141,9 +151,10 @@ var (
 		"cpu", "temp", "ram", "fan", // 24 px
 		"lan", "wifi", "error", "power", "sd", "nvme", "usb", "cpu_small", "temp_small", "ram_small", // 20 px
 	}
-	// OLEDPlaceholders may appear in braces in a text element. Only "disk"
-	// takes an argument, a disk's name: {disk:sda}.
-	OLEDPlaceholders = []string{"cpu", "temp", "mem", "mem_used", "fan_rpm", "ip", "hostname", "uptime", "time", "date", "disk"}
+	// OLEDPlaceholders may appear in braces in a text element. "disk" may
+	// take a disk's name, {disk:sda}; "var" must take a variable's name,
+	// {var:artist}.
+	OLEDPlaceholders = []string{"cpu", "temp", "mem", "mem_used", "fan_rpm", "ip", "hostname", "uptime", "time", "date", "disk", "var"}
 	// OLEDBarValues are what a bar can show, besides "disk:<name>".
 	OLEDBarValues  = []string{"cpu", "mem", "disk"}
 	ButtonGestures = []string{"click", "double_click", "long_press", "long_press_released"}

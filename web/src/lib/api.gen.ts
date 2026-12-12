@@ -127,6 +127,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/oled/vars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The OLED variables
+         * @description The variables set with PATCH that haven't expired. Custom pages show them with `{var:<name>}`. They are kept in memory only and are lost when picontrol restarts.
+         */
+        get: operations["getOLEDVars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set or delete OLED variables
+         * @description Sets the variables named in `vars` and deletes those given as null;
+         *     the others stay as they are, so several scripts can each keep their
+         *     own. Nothing is saved to disk. If any name or value is invalid,
+         *     nothing changes and the answer lists each problem.
+         *
+         *     Names are 1 to 32 of a-z, 0-9 and _. Values are strings of at most
+         *     256 bytes; control characters such as newlines become spaces. At
+         *     most 32 variables are kept.
+         */
+        patch: operations["patchOLEDVars"];
+        trace?: never;
+    };
     "/api/system/{action}": {
         parameters: {
             query?: never;
@@ -198,7 +229,7 @@ export interface components {
     schemas: {
         Error: {
             error: string;
-            /** @description Only for an invalid config; every invalid value. */
+            /** @description Only for an invalid config or invalid variables; every invalid value. */
             errors?: components["schemas"]["FieldError"][];
         };
         FieldError: {
@@ -279,6 +310,28 @@ export interface components {
          * @example custom:home
          */
         OLEDPage: string;
+        OLEDVarsPatch: {
+            /** @description Names to set, with their values; null deletes a variable. */
+            vars?: {
+                [key: string]: string | null;
+            };
+            /** @description The variables this request sets expire after this many seconds. Without it, they stay until changed, deleted or picontrol restarts. */
+            ttl_s?: number;
+            /** @description Wake the display, if it sleeps, so the change is seen. */
+            wake?: boolean;
+        };
+        OLEDVars: {
+            vars: {
+                [key: string]: {
+                    value: string;
+                    /**
+                     * Format: date-time
+                     * @description When it expires; left out when it doesn't.
+                     */
+                    expires_at?: string;
+                };
+            };
+        };
         /** @description A page drawn from elements, in order, on the 128×64 screen. */
         OLEDCustomPage: {
             elements: components["schemas"]["OLEDElement"][];
@@ -307,7 +360,7 @@ export interface components {
              */
             align?: "left" | "center" | "right";
             /**
-             * @description text: what to show. Placeholders in braces show live values: {cpu}, {temp}, {mem} (percentages and the temperature in `temperature_unit`), {mem_used}, {fan_rpm}, {ip} (each IP in turn, every `scroll_interval_s`), {hostname}, {uptime}, {time} (15:04), {date} (2006-01-02), {disk} (the root disk's use) and {disk:<name>}, such as {disk:sda}. A value that isn't known shows "--". Write {{ and }} for braces.
+             * @description text: what to show. Placeholders in braces show live values: {cpu}, {temp}, {mem} (percentages and the temperature in `temperature_unit`), {mem_used}, {fan_rpm}, {ip} (each IP in turn, every `scroll_interval_s`), {hostname}, {uptime}, {time} (15:04), {date} (2006-01-02), {disk} (the root disk's use) and {disk:<name>}, such as {disk:sda}, and {var:<name>}, a variable set with PATCH /api/oled/vars. A value that isn't known or set shows "--". Write {{ and }} for braces.
              * @example CPU {cpu}  {temp}
              */
             text?: string;
@@ -700,7 +753,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
-            /** @description The patch is larger than 64 KiB. */
+            /** @description The patch is larger than 256 KiB. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -766,6 +819,111 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            421: components["responses"]["MisdirectedRequest"];
+        };
+    };
+    getOLEDVars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The variables. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OLEDVars"];
+                };
+            };
+            /** @description This picontrol has no OLED variables. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            421: components["responses"]["MisdirectedRequest"];
+        };
+    };
+    patchOLEDVars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "vars": {
+                 *         "artist": "Daft Punk",
+                 *         "title": "Something About Us"
+                 *       },
+                 *       "ttl_s": 900,
+                 *       "wake": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["OLEDVarsPatch"];
+            };
+        };
+        responses: {
+            /** @description The variables after the patch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OLEDVars"];
+                };
+            };
+            /** @description The body is not a JSON object, or a key, name or value is invalid; then `errors` lists each one. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "invalid variables",
+                     *       "errors": [
+                     *         {
+                     *           "path": "vars.Artist",
+                     *           "message": "the name must be 1 to 32 of a-z, 0-9 and _"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description This picontrol has no OLED variables. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The patch is larger than 16 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            415: components["responses"]["UnsupportedMediaType"];
             421: components["responses"]["MisdirectedRequest"];
         };
     };

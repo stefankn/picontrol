@@ -28,11 +28,11 @@ While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl 
   - `ssd1306`: the OLED over raw i2c-dev;
   - `evdev`: the power button, raw evdev with an exclusive grab.
 - `internal/control`: case fans (follow the fan step, fail on), the seven LED effects with SunFounder's timing, OLED paging, sleep and wake, button gestures (click, double click, long press) and their actions, power-off and reboot (`power.go`, shared by the button and the API).
-- `internal/oled`: the four built-in pages (`mix`, `performance`, `ips`, `disk`) and custom pages from `oled.custom_pages` (`custom.go`: elements and placeholders, parsed by `config.ParseText`), own icons, Go Medium font. Golden ASCII tests: `go test ./internal/oled -update` rewrites them.
+- `internal/oled`: the four built-in pages (`mix`, `performance`, `ips`, `disk`) and custom pages from `oled.custom_pages` (`custom.go`: elements and placeholders, parsed by `config.ParseText`), the variables scripts set through the API (`vars.go`, in memory only), own icons, Go Medium font. Golden ASCII tests: `go test ./internal/oled -update` rewrites them.
 - `internal/stats`: CPU, memory, IPs and disks from `/proc` and `/sys`.
 - `internal/history`: the last hour of status samples in memory, for `GET /api/history` and the charts.
 - `internal/update`: `picontrol update` (download, checksum, run the release's `install.sh`, roll back the binary on failure) and `update.Checker`, which looks for new releases for the web UI.
-- `internal/web`: routes, the guard (Host and Origin checks, JSON content type on writes; there is no login), the status hub, the WebSocket, the placeholder page for builds without the UI. `POST /api/system/restart` exits with status 3, which systemd restarts.
+- `internal/web`: routes, the guard (Host and Origin checks, JSON content type on writes; there is no login), the status hub, the WebSocket, the placeholder page for builds without the UI, `/api/oled/vars` (`vars.go`). `POST /api/system/restart` exits with status 3, which systemd restarts.
 - `web/`: Svelte 5, Tailwind CSS, daisyUI, Lucide, LayerChart. Five screens (Status, Fan, LEDs, Display, System), the LED preview in the browser, Swagger UI as a second page. `web/mock` is the mock backend for `just ui-dev`. Package `web` embeds `web/dist` (`webui.FS()`).
 - `deploy/`: `picontrol.service` (runs as user `picontrol`, sandboxed; `ExecStartPre=+-… grant-trips`, `Conflicts=pironman5`), `picontrol.sysusers`, the polkit rule `50-picontrol.rules` (power-off and reboot), `install.sh` and `uninstall.sh`. No udev rules are needed (research.md).
 
@@ -43,7 +43,7 @@ While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl 
 - Reinstall, and `uninstall.sh`.
 - The rollback of `picontrol update` after a failed `install.sh`, and `-version` to go back to an older release.
 - The history charts, and the "Check now" button.
-- Custom OLED pages on the real display.
+- OLED variables set from a script on the Pi.
 
 ## Building and checking
 

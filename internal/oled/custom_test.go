@@ -34,6 +34,12 @@ func TestCustomPages(t *testing.T) {
 		text(0, 32, 12, "", "{disk}"),
 		text(0, 48, 12, "", "{disk:sda} {{x}}"),
 	)
+	nowPlaying := page(
+		text(0, 0, 10, "", "NOW PLAYING"),
+		el{Type: "line", X: 0, Y: 14, X2: 127, Y2: 14},
+		text(0, 22, 14, "", "{var:artist}"),
+		text(0, 44, 12, "", "{var:title}"),
+	)
 	for _, tc := range []struct {
 		name  string
 		pages map[string]config.OLEDCustomPage
@@ -61,6 +67,8 @@ func TestCustomPages(t *testing.T) {
 			text(40, 40, 32, "", "Overflow"),
 			el{Type: "icon", X: 120, Y: 56, Icon: "fan"},
 		), sample(), Options{Scroll: scroll}, 0},
+		{"custom-vars", nowPlaying, sample(), Options{Scroll: scroll}, 0},
+		{"custom-vars-unset", nowPlaying, Unknown(), Options{Scroll: scroll}, 0},
 		{"custom-placeholders-1", placeholders1, sample(), Options{Scroll: scroll}, 0},
 		{"custom-placeholders-1-fahrenheit-second-ip", placeholders1, sample(), Options{Scroll: scroll, Fahrenheit: true}, scroll},
 		{"custom-placeholders-2", placeholders2, sample(), Options{Scroll: scroll}, 0},
@@ -91,10 +99,13 @@ func TestPlaceholderValues(t *testing.T) {
 	want := map[string]string{
 		"cpu": "12%", "temp": "48°C", "mem": "25%", "mem_used": "2.0/8.0 GB", "fan_rpm": "2950",
 		"ip": "192.168.178.42", "hostname": "radio-pi", "uptime": "3d 4h", "time": "09:05",
-		"date": "2026-12-12", "disk": "41.0/238.0 GB",
+		"date": "2026-12-12", "disk": "41.0/238.0 GB", "var": "Daft Punk",
 	}
 	for _, name := range config.OLEDPlaceholders {
 		p := config.TextPart{Name: name}
+		if name == "var" {
+			p.Arg = "artist"
+		}
 		if got := value(p, sample(), opt, 0); got != want[name] {
 			t.Errorf("{%s} = %q, want %q", name, got, want[name])
 		}
@@ -107,6 +118,9 @@ func TestPlaceholderValues(t *testing.T) {
 	}
 	if got := value(config.TextPart{Name: "disk", Arg: "sdz"}, sample(), opt, 0); got != "--" {
 		t.Errorf("{disk:sdz} = %q", got)
+	}
+	if got := value(config.TextPart{Name: "var", Arg: "album"}, sample(), opt, 0); got != "--" {
+		t.Errorf("unset {var:album} = %q", got)
 	}
 }
 

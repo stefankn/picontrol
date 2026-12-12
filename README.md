@@ -178,6 +178,8 @@ picontrol serves its API on `server.listen` (default `:8081`). There is no login
 | `GET /api/config` | the config |
 | `PATCH /api/config` | change it with a JSON merge patch; `null` restores a default. Invalid values give 400 with `{"errors": [{"path", "message"}]}` |
 | `GET /api/status` | temperature, CPU fan, case fans, CPU, memory, disks, IPs |
+| `GET /api/oled/vars` | the variables custom pages show with `{var:<name>}` |
+| `PATCH /api/oled/vars` | set variables (`{"vars": {"name": "value"}}`), delete them with `null`; optional `ttl_s` and `wake` |
 | `POST /api/system/reboot`, `/poweroff` | reboot or shut down, showing "POWER OFF" on the OLED |
 | `POST /api/system/restart` | restart picontrol (it exits with status 3; systemd starts it again) |
 | `GET /api/ws` | WebSocket: the config, then the status every second and the config after each change |
@@ -217,7 +219,32 @@ curl -X PATCH -H 'Content-Type: application/json' http://pi.local:8081/api/confi
 | `line` | from `x`, `y` to `x2`, `y2` |
 | `rect` | `x`, `y`, `w`, `h`, `fill` |
 
-Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}` and `{disk:<name>}`, such as `{disk:sda}`. A value that isn't known shows `--`; `{{` and `}}` are braces. Text past the edge of the screen is cut off. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
+Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}`, `{disk:<name>}`, such as `{disk:sda}`, and `{var:<name>}`, a variable set through the API (see below). A value that isn't known or set shows `--`; `{{` and `}}` are braces. Text past the edge of the screen is cut off. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
+
+#### Variables
+
+Scripts can put their own text on a custom page through variables. `PATCH /api/oled/vars` sets the variables it names and leaves the others alone; `null` deletes one. Variables live in memory only: setting them never writes to the SD card, and they are gone after picontrol restarts. `ttl_s` makes the variables a request sets expire, so stale values don't stay on screen, and `"wake": true` wakes the display. Names are 1 to 32 of `a-z`, `0-9` and `_`; values are at most 256 bytes; at most 32 variables are kept.
+
+For example, the current song of an MPD radio, on a page such as:
+
+```json
+{"elements": [
+  {"type": "text", "x": 0, "y": 0, "size": 10, "text": "NOW PLAYING"},
+  {"type": "line", "x": 0, "y": 14, "x2": 127, "y2": 14},
+  {"type": "text", "x": 0, "y": 22, "size": 14, "text": "{var:artist}"},
+  {"type": "text", "x": 0, "y": 44, "size": 12, "text": "{var:title}"}
+]}
+```
+
+with a loop on the Pi that updates it on every change (needs `mpc` and `jq`):
+
+```sh
+while mpc idle player >/dev/null; do
+  curl -s -o /dev/null -X PATCH -H 'Content-Type: application/json' http://localhost:8081/api/oled/vars \
+    -d "$(jq -n --arg a "$(mpc current -f %artist%)" --arg t "$(mpc current -f %title%)" \
+          '{vars: {artist: $a, title: $t}, ttl_s: 3600, wake: true}')"
+done
+```
 
 ### Background
 

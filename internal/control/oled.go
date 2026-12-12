@@ -55,6 +55,8 @@ const (
 type OLED struct {
 	Open   func(bus, addr int) (Display, error)
 	Sample func() oled.Snapshot
+	// Vars are the variables custom pages show; nil for none.
+	Vars *oled.Vars
 	// Tick is how often the page is redrawn.
 	Tick          time.Duration
 	RetryInterval time.Duration
@@ -289,7 +291,11 @@ func (r *oledRunner) step(now time.Time) {
 		return
 	default:
 		opt := oled.Options{Fahrenheit: r.cfg.Fahrenheit, Scroll: r.cfg.Scroll, Custom: r.cfg.Custom}
-		img = oled.Render(r.cfg.Pages[r.page], r.o.Sample(), opt, now.Sub(r.pageStart))
+		snap := r.o.Sample()
+		if r.o.Vars != nil {
+			snap.Vars = r.o.Vars.Values(now)
+		}
+		img = oled.Render(r.cfg.Pages[r.page], snap, opt, now.Sub(r.pageStart))
 	}
 	if err := r.display.Show(img); err != nil {
 		if err.Error() != r.showErr {

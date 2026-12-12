@@ -30,6 +30,7 @@ import (
 	"github.com/stefankn/picontrol/internal/control"
 	"github.com/stefankn/picontrol/internal/hw/cpufan"
 	"github.com/stefankn/picontrol/internal/hw/hat"
+	"github.com/stefankn/picontrol/internal/oled"
 	"github.com/stefankn/picontrol/internal/update"
 	"github.com/stefankn/picontrol/internal/web"
 	webui "github.com/stefankn/picontrol/web"
@@ -139,6 +140,8 @@ func run(configPath, stateDir string) error {
 	wg.Go(func() { caseFans.Run(ctx, store) })
 	wg.Go(func() { control.NewLEDs().Run(ctx, store) })
 	display := control.NewOLED(control.NewSampler("/", fan).Sample)
+	// Variables that scripts set through the API, for custom pages.
+	display.Vars = oled.NewVars()
 	wg.Go(func() { display.Run(ctx, store) })
 	// The button's actions page the OLED and power off. Closing the device
 	// releases its grab, which hands the button back to systemd-logind.
@@ -151,6 +154,7 @@ func run(configPath, stateDir string) error {
 
 	srv := newServer(store, h, fan, caseFans, power, func() { restart(errRestart) })
 	srv.Update = checker.State
+	srv.Vars, srv.Wake = display.Vars, display.Wake
 	srv.CheckUpdate = checker.Check
 	wg.Go(func() { srv.Run(ctx) })
 

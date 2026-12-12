@@ -46,6 +46,11 @@ func TestParseText(t *testing.T) {
 		{"{cpu:0}", nil, true},
 		{"{disk:}", nil, true},
 		{"{}", nil, true},
+		{"{var:artist} - {var:title_2}", []TextPart{{Name: "var", Arg: "artist"}, {Literal: " - "}, {Name: "var", Arg: "title_2"}}, false},
+		{"{var}", nil, true},
+		{"{var:}", nil, true},
+		{"{var:Artist}", nil, true},
+		{"{var:a:b}", nil, true},
 	} {
 		got, err := ParseText(tc.in)
 		if (err != nil) != tc.err || !slices.Equal(got, tc.want) {
@@ -117,6 +122,9 @@ func TestValidateRejects(t *testing.T) {
 		}, []string{"oled.custom_pages.home.elements[0].text"}},
 		{"text too long", func(c *Config) {
 			withPage(c, "home", OLEDElement{Type: "text", Size: 12, Text: strings.Repeat("a", MaxTextLength+1)})
+		}, []string{"oled.custom_pages.home.elements[0].text"}},
+		{"variable name", func(c *Config) {
+			withPage(c, "home", OLEDElement{Type: "text", Size: 12, Text: "{var:Song Title}"})
 		}, []string{"oled.custom_pages.home.elements[0].text"}},
 		{"icon", func(c *Config) { withPage(c, "home", OLEDElement{Type: "icon", Icon: "rocket"}) }, []string{"oled.custom_pages.home.elements[0].icon"}},
 		{"bar value", func(c *Config) {

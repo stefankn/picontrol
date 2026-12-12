@@ -18,6 +18,7 @@ import (
 
 	"github.com/stefankn/picontrol/internal/config"
 	"github.com/stefankn/picontrol/internal/control"
+	"github.com/stefankn/picontrol/internal/oled"
 	"github.com/stefankn/picontrol/internal/update"
 )
 
@@ -79,6 +80,10 @@ type Server struct {
 	// CheckUpdate looks up the latest release now, such as
 	// (*update.Checker).Check; nil answers that checking is off.
 	CheckUpdate func(context.Context) (update.State, error)
+	// Vars are the OLED's variables, for /api/oled/vars; nil answers 404.
+	Vars *oled.Vars
+	// Wake wakes the OLED, such as (*control.OLED).Wake; nil does nothing.
+	Wake func()
 	// Hostname is the Pi's hostname, for the Host check (see guard).
 	Hostname string
 	// UI is the built web UI; nil serves a placeholder page.
@@ -161,6 +166,8 @@ func (s *Server) apiRoutes() []route {
 			writeJSON(w, http.StatusOK, s.hub.status())
 		}},
 		{"GET /api/history", s.history},
+		{"GET /api/oled/vars", s.getVars},
+		{"PATCH /api/oled/vars", s.patchVars},
 		{"POST /api/system/{action}", s.system},
 		{"GET /api/ws", s.hub.serveWS},
 		{"GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {

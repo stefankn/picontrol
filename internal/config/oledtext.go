@@ -61,9 +61,11 @@ func placeholder(s string) (TextPart, error) {
 		return TextPart{}, fmt.Errorf("has an unknown placeholder {%s}; known: %s", s, strings.Join(OLEDPlaceholders, ", "))
 	}
 	switch {
-	case hasArg && name != "disk":
+	case name == "var" && !VarNameRE.MatchString(arg):
+		return TextPart{}, fmt.Errorf("{%s} needs a variable name after the colon: 1 to 32 of a-z, 0-9 and _, such as {var:artist}", s)
+	case hasArg && name != "disk" && name != "var":
 		return TextPart{}, fmt.Errorf("{%s} takes no argument", name)
-	case hasArg && arg == "":
+	case hasArg && name == "disk" && arg == "":
 		return TextPart{}, fmt.Errorf("{%s} needs a disk name after the colon, such as {disk:sda}", s)
 	}
 	return TextPart{Name: name, Arg: arg}, nil

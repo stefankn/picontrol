@@ -263,6 +263,38 @@ func TestOLEDCustomPage(t *testing.T) {
 	waitHome(r, "Edited")
 }
 
+func TestOLEDVars(t *testing.T) {
+	pages := map[string]config.OLEDCustomPage{"radio": {Elements: []config.OLEDElement{
+		{Type: "text", X: 0, Y: 10, Size: 14, Text: "{var:title}"},
+	}}}
+	vars := oled.NewVars()
+	r := newOLEDRig(t, func(c *config.OLED) {
+		c.CustomPages = pages
+		c.Pages = []string{"custom:radio"}
+	})
+	r.o.Vars = vars
+	r.start()
+
+	for _, title := range []string{"", "First", "Second"} {
+		snap := fixedSnapshot()
+		if title != "" {
+			if err := vars.Patch(map[string]*string{"title": &title}, 0, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			snap.Vars = map[string]string{"title": title}
+		}
+		want := oled.Render("custom:radio", snap, oled.Options{Scroll: 3 * time.Second, Custom: pages}, 0)
+		r.waitFor("title "+title, func() bool {
+			d := r.display(0)
+			if d == nil {
+				return false
+			}
+			last, _, _, _ := d.state()
+			return last != nil && bytes.Equal(last.Pix, want.Pix)
+		})
+	}
+}
+
 func TestOLEDStop(t *testing.T) {
 	r := newOLEDRig(t, nil)
 	r.start()
