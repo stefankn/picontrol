@@ -61,7 +61,9 @@
     ticks={range.ticks}
     format={(v) => `${v}°`}
     noTimeAxis
-    series={[{ label: 'temperature', values: temps, class: 'stroke-primary' }]}
+    series={[
+      { label: 'Temperature', values: temps, class: 'stroke-primary', format: (v) => `${v.toFixed(1)} °${unit}` },
+    ]}
   />
   <TimeChart
     label="Fan step and case fans"
@@ -73,8 +75,8 @@
     max={maxStep}
     ticks={stepTicks}
     series={[
-      { label: 'case fans', values: h.case_fans_on, class: 'fill-success/40', band: true },
-      { label: 'fan step', values: h.fan_step, class: 'stroke-secondary', step: true },
+      { label: 'Case fans', values: h.case_fans_on, class: 'fill-success/40', band: true },
+      { label: 'Fan step', values: h.fan_step, class: 'stroke-secondary', step: true },
     ]}
   />
 </div>

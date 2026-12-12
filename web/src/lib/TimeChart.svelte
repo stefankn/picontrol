@@ -9,10 +9,27 @@
     step?: boolean;
     /** Draws true values as a strip at the bottom instead of a line. */
     band?: boolean;
+    /** How the tooltip shows a value; the axis format if not given. */
+    format?: (v: number) => string;
   };
+
+  /** A sample, or with every value null, a gap the lines break at. */
+  type Row = { t: Date; v: (number | boolean | null)[] };
+
+  /** The daisyUI colour in a class like stroke-primary or fill-success/40. */
+  function colorOf(cls: string): string {
+    const name = cls.split(' ')[0].replace(/^(stroke|fill)-/, '').split('/')[0];
+    return `var(--color-${name})`;
+  }
+
+  const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 </script>
 
 <script lang="ts">
+  import { scaleTime } from 'd3-scale';
+  import { curveLinear, curveStepAfter } from 'd3-shape';
+  import { Axis, Chart, Highlight, Spline, Svg, Tooltip } from 'layerchart/svg';
+
   type Props = {
     /** Unix seconds of each value, oldest first. */
     times: number[];
@@ -47,15 +64,8 @@
     label,
   }: Props = $props();
 
-  const W = 600;
-  const PAD = $derived({ l: 40, r: 12, t: 8, b: noTimeAxis ? 6 : 22 });
   const end = $derived(times.length ? times[times.length - 1] : Date.now() / 1000);
   const start = $derived(end - span);
-  const x = (t: number) => PAD.l + ((t - start) / span) * (W - PAD.l - PAD.r);
-  const y = (v: number) => {
-    const c = Math.min(max, Math.max(min, v));
-    return height - PAD.b - ((c - min) / (max - min || 1)) * (height - PAD.t - PAD.b);
-  };
 
   /** The index of the first time inside the window. */
   const first = $derived.by(() => {
@@ -72,32 +82,29 @@
   /** True when a sample is missing between times i-1 and i. */
   const broken = (i: number) => i > first && times[i] - times[i - 1] > gap;
 
-  function linePath(s: Series): string {
-    let d = '';
-    let open = false;
+  /** The samples in the window, with an empty row where samples are missing. */
+  const rows = $derived.by(() => {
+    const out: Row[] = [];
+    const none = series.map(() => null);
     for (let i = first; i < times.length; i++) {
-      const v = s.values[i];
-      if (typeof v !== 'number') {
-        open = false;
-        continue;
-      }
-      const px = x(times[i]).toFixed(1);
-      const py = y(v).toFixed(1);
-      if (!open || broken(i)) d += `M${px} ${py}`;
-      else d += s.step ? `H${px}V${py}` : `L${px} ${py}`;
-      open = true;
+      if (broken(i)) out.push({ t: new Date(((times[i - 1] + times[i]) / 2) * 1000), v: none });
+      out.push({ t: new Date(times[i] * 1000), v: series.map((s) => s.values[i] ?? null) });
     }
-    return d;
-  }
+    return out;
+  });
 
-  /** The stretches of time where a band's values are true. */
-  function bandRects(s: Series): { x: number; w: number }[] {
-    const out: { x: number; w: number }[] = [];
+  /** The lines, with their index into Row.v. */
+  const lines = $derived(series.map((s, i) => ({ s, i })).filter(({ s }) => !s.band));
+  const bands = $derived(series.map((s, i) => ({ s, i })).filter(({ s }) => s.band));
+
+  /** The stretches of time, in seconds, where a band's values are true. */
+  function stretches(s: Series): { from: number; to: number }[] {
+    const out: { from: number; to: number }[] = [];
     let from = -1; // index where the current stretch began
     for (let i = first; i <= times.length; i++) {
       const on = i < times.length && s.values[i] === true;
       if (from >= 0 && (!on || broken(i))) {
-        out.push({ x: x(times[from]), w: Math.max(1, x(times[i - 1]) - x(times[from])) });
+        out.push({ from: times[from], to: times[i - 1] });
         from = -1;
       }
       if (on && from < 0) from = i;
@@ -106,35 +113,86 @@
   }
 
   /** Time labels: three steps back from the newest sample. */
-  const timeTicks = $derived([3, 2, 1, 0].map((k) => ({ t: end - (span * k) / 3, k })));
-  const ago = (k: number) => (k === 0 ? 'now' : `−${Math.round((span * k) / 3 / 60)} min`);
+  const timeTicks = $derived([3, 2, 1, 0].map((k) => new Date((end - (span * k) / 3) * 1000)));
+  function ago(d: Date): string {
+    const min = Math.round((end - d.getTime() / 1000) / 60);
+    return min === 0 ? 'now' : `−${min} min`;
+  }
+
+  function show(s: Series, v: number | boolean | null): string {
+    if (typeof v === 'boolean') return v ? 'on' : 'off';
+    if (v == null) return '–';
+    return (s.format ?? format)(v);
+  }
 </script>
 
-<svg viewBox="0 0 {W} {height}" class="w-full" role="img" aria-label={label}>
-  {#each ticks as v}
-    <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} class="stroke-base-300" />
-    <text x={PAD.l - 6} y={y(v) + 4} text-anchor="end" class="fill-base-content/60 text-[11px]">{format(v)}</text>
-  {/each}
-  {#if !noTimeAxis}
-    {#each timeTicks as { t, k }}
-      <text
-        x={x(t)}
-        y={height - 6}
-        text-anchor={k === 3 ? 'start' : k === 0 ? 'end' : 'middle'}
-        class="fill-base-content/60 text-[11px]">{ago(k)}</text
-      >
-    {/each}
-  {/if}
-  {#each series.filter((s) => s.band) as s (s.label)}
-    {#each bandRects(s) as r}
-      <rect x={r.x} y={height - PAD.b - 6} width={r.w} height="6" class={s.class} />
-    {/each}
-  {/each}
-  {#each guides as g}
-    <line x1={PAD.l} x2={W - PAD.r} y1={y(g.value)} y2={y(g.value)} class="stroke-base-content/40" stroke-dasharray="4 3" />
-    <text x={W - PAD.r - 2} y={y(g.value) - 3} text-anchor="end" class="fill-base-content/50 text-[10px]">{g.label}</text>
-  {/each}
-  {#each series.filter((s) => !s.band) as s (s.label)}
-    <path d={linePath(s)} fill="none" class={s.class} stroke-width="2" stroke-linejoin="round" />
-  {/each}
-</svg>
+<div style:height="{height}px" role="img" aria-label={label}>
+  <Chart
+    data={rows}
+    x={(d: Row) => d.t}
+    xScale={scaleTime()}
+    xDomain={[new Date(start * 1000), new Date(end * 1000)]}
+    y={(d: Row) => (lines.length ? d.v[lines[0].i] : null)}
+    yDomain={[min, max]}
+    padding={{ left: 36, right: 16, top: 8, bottom: noTimeAxis ? 6 : 22 }}
+    tooltipContext={{ mode: 'bisect-x' }}
+  >
+    {#snippet children({ context })}
+      <Svg>
+        <Axis placement="left" {ticks} {format} grid rule={false} tickMarks={false} />
+        {#if !noTimeAxis}
+          <Axis placement="bottom" ticks={timeTicks} format={ago} rule={false} tickMarks={false} />
+        {/if}
+        {#each bands as { s } (s.label)}
+          {#each stretches(s) as r}
+            {@const x0 = context.xScale(new Date(r.from * 1000))}
+            <rect
+              x={x0}
+              y={context.height - 6}
+              width={Math.max(1, context.xScale(new Date(r.to * 1000)) - x0)}
+              height="6"
+              class={s.class}
+            />
+          {/each}
+        {/each}
+        {#each guides as g}
+          {@const gy = context.yScale(g.value)}
+          <line x1="0" x2={context.width} y1={gy} y2={gy} class="stroke-base-content/40" stroke-dasharray="4 3" />
+          <text x={context.width - 2} y={gy - 3} text-anchor="end" class="fill-base-content/50 text-[10px]">{g.label}</text>
+        {/each}
+        {#each lines as { s, i } (s.label)}
+          <Spline
+            x={(d: Row) => d.t}
+            y={(d: Row) => d.v[i]}
+            defined={(d: Row) => typeof d.v[i] === 'number'}
+            curve={s.step ? curveStepAfter : curveLinear}
+            class={s.class}
+            fill="none"
+            stroke-width={2}
+            stroke-linejoin="round"
+          />
+        {/each}
+        <Highlight lines />
+        {#if context.tooltip.data}
+          {@const d = context.tooltip.data as Row}
+          {#each lines as { s, i } (s.label)}
+            {@const v = d.v[i]}
+            {#if typeof v === 'number'}
+              <circle cx={context.xScale(d.t)} cy={context.yScale(v)} r="3.5" class="{s.class} fill-base-100" stroke-width="2" />
+            {/if}
+          {/each}
+        {/if}
+      </Svg>
+      <Tooltip.Root>
+        {#snippet children({ data }: { data: Row })}
+          <Tooltip.Header value={clock.format(data.t)} />
+          <Tooltip.List>
+            {#each series as s, i (s.label)}
+              <Tooltip.Item label={s.label} value={show(s, data.v[i])} color={colorOf(s.class)} />
+            {/each}
+          </Tooltip.List>
+        {/snippet}
+      </Tooltip.Root>
+    {/snippet}
+  </Chart>
+</div>

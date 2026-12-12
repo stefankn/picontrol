@@ -70,6 +70,7 @@ web/                Svelte source
 
 - Svelte 5 with Vite, built as a static single-page app. Plain Svelte rather than SvelteKit, since there is no server rendering and no routing beyond a few tabs.
 - Styling with Tailwind CSS and daisyUI components. Icons from Lucide (https://lucide.dev/). Chosen by the owner.
+- Charts with LayerChart (https://layerchart.com/, MIT, Svelte 5, on d3-scale and d3-shape), chosen by the owner. Its daisyUI 5 preset (`layerchart/daisyui-5.css`) gives it the theme's colours. It costs about 400 kB of JavaScript (about 125 kB gzipped).
 - The build output (`web/dist`) is included with `//go:embed` (package `web`, imported as `webui`) and served by the Go server. `web/dist/.gitkeep` is committed, so `go build`, `go vet` and `go test` work without Node; without a UI build the server shows its placeholder page. `index.html` is sent with `Cache-Control: no-cache`, and the hashed files under `assets/` as immutable.
 - The build is two steps: `npm run build` in `web/`, then `go build`. A justfile runs them: `just build` and `just build-pi` run both (`just go`/`go-pi` skip the UI); `just check` runs svelte-check. just rather than make, chosen by the owner.
 - Routing uses the URL hash (`#/fan`), so the file server needs no fallback to `index.html`.
@@ -99,7 +100,7 @@ The fan has 5 speed steps (`max_state` 4), which match the 5 levels of the defau
 - The curve is 4 temperatures, one per fan step. picontrol finds the trips whose type is `active` and never touches the `critical` trip (110 °C).
 - Validation: the 4 values must be strictly increasing and between 30 °C and 90 °C. Values are written in millidegrees. The driver (`cpufan.SetCurve`) checks again, after rounding to millidegrees, and doesn't rely on the config's check.
 - Write order: first the trips that go up, from the highest down, then those that go down, from the lowest up. The trips stay strictly increasing after every single write, so the kernel never sees two trips swap places. Trips that keep their value aren't written. After writing, the trips are read back, and any difference is reported.
-- The hysteresis is read-only at runtime and stays at 5 °C. The UI shows it, but doesn't let it be edited. Changing it needs `dtparam=fan_tempN_hyst=…` in `config.txt` and a reboot; that is left for later.
+- The hysteresis is read-only at runtime and stays at 5 °C. `GET /api/info` reports it (`fan_hyst_c`), and the Fan screen draws it as the dashed "coming down" line of the curve, but doesn't let it be edited. Changing it needs `dtparam=fan_tempN_hyst=…` in `config.txt` and a reboot; that is left for later.
 - Fail-safe for free: if picontrol stops or crashes, the kernel keeps running the user's curve.
 - Trip points reset to the kernel defaults on reboot, so picontrol writes them again at startup. Until then, the defaults apply, which are SunFounder's curve.
 - On uninstall, the original trip values are restored. At startup, before the first write, picontrol saves the active trips to `/var/lib/picontrol/original-trips.json`, together with the boot ID (`/proc/sys/kernel/random/boot_id`). A restart in the same boot finds its own boot ID there and leaves the file alone, so the file always holds the kernel's values, not picontrol's. `picontrol restore-trips` writes them back; the uninstall script runs it. picontrol does not restore them when it stops (see fail-safe above).
@@ -209,7 +210,7 @@ Running `install.sh` again updates picontrol and keeps its config. `uninstall.sh
 
 The SunFounder repositories are GPL-2.0. picontrol uses them as documentation of hardware behaviour (addresses, pins, timings, sysfs paths) but does not copy their code, so it can be MIT-licensed. Porting their code directly would make picontrol GPL, so it stays out.
 
-Why MIT: its "as is", no-liability clause covers the README's disclaimer, it adds no obligations beyond those of the dependencies, and it is what a small hobby tool is expected to use. Everything picontrol builds in is already under a permissive license: the Go modules (MIT, ISC, BSD), the Go font (BSD-style), and Svelte, Tailwind CSS, daisyUI, Lucide and Swagger UI in the web UI (MIT, ISC, Apache-2.0).
+Why MIT: its "as is", no-liability clause covers the README's disclaimer, it adds no obligations beyond those of the dependencies, and it is what a small hobby tool is expected to use. Everything picontrol builds in is already under a permissive license: the Go modules (MIT, ISC, BSD), the Go font (BSD-style), and Svelte, Tailwind CSS, daisyUI, Lucide, LayerChart, d3 and Swagger UI in the web UI (MIT, ISC, BSD-3-Clause, Apache-2.0, and one Unlicense helper in LayerChart's dependencies).
 
 ## D11. Short in-memory history, no InfluxDB
 
@@ -221,7 +222,7 @@ A ring buffer of one hour of samples at 1 s, held in memory (`internal/history`,
 - **How long:** one hour, a constant, not a config key.
 - **Filled by** the hub's 1 s sampler (`internal/web/hub.go`), so nothing else reads the hardware.
 - **API:** `GET /api/history?from=&to=` (unix seconds, both optional) answers one array per value, oldest first, with `interval_s`. The time range and `interval_s` let a coarser or longer store answer through the same route later. The UI fetches it on every WebSocket connect (only what it missed after a reconnect) and adds each `status` message itself; there is no new WebSocket message.
-- **UI:** plain SVG charts, no chart library (`web/src/lib/TimeChart.svelte`). The Status screen has a History card (5 min, 15 min, 1 h): temperature with the fan step and case fans under it, the fan's RPM, CPU and memory. The Fan screen shows the last 15 minutes of temperature against the curve's trip points.
+- **UI:** charts drawn with LayerChart (D4) in `web/src/lib/TimeChart.svelte`, with a tooltip and crosshair on hover. They were plain SVG at first; the owner chose LayerChart for the tooltips. The Status screen has a History card (5 min, 15 min, 1 h): temperature with the fan step and case fans under it, the fan's RPM, CPU and memory. The Fan screen shows the last 15 minutes of temperature against the curve's trip points.
 
 **Later, if wanted:** a longer history, as a coarser in-memory ring (such as 1-minute averages for 24 h) or SQLite, behind the same route. Prometheus would be a separate `GET /metrics` with the current values, next to this buffer, not in place of it; the D6 Host check has to let a scraper through.
 

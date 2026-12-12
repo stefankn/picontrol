@@ -187,11 +187,29 @@ func newServer(store *config.Store, h hat.Info, fan *cpufan.Fan, caseFans *contr
 			HAT:             h.PartNumber,
 			FanLED:          h.HasFanLED(),
 			VibrationSwitch: h.HasVibrationSwitch(),
+			FanHystC:        fanHysteresis(fan),
 			Allowed:         web.AllowedValues(),
 		},
 		Hostname: hostname,
 		UI:       webui.FS(),
 	}
+}
+
+// fanHysteresis returns the hysteresis of the fan curve's trip points, for
+// the UI's curve, or nil if there is no curve of CurveSteps trips.
+func fanHysteresis(fan *cpufan.Fan) []float64 {
+	if fan == nil {
+		return nil
+	}
+	active, err := fan.ActiveTrips()
+	if err != nil || len(active) != cpufan.CurveSteps {
+		return nil
+	}
+	out := make([]float64, len(active))
+	for i, t := range active {
+		out[i] = t.HystC
+	}
+	return out
 }
 
 // logHardware logs what was found, once, at startup. It returns the HAT

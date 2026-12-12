@@ -222,6 +222,16 @@ export interface components {
             fan_led: boolean;
             /** @description Whether the HAT revision has a vibration switch; the config can override it. */
             vibration_switch: boolean;
+            /**
+             * @description The kernel's hysteresis of each fan step's trip point in °C, in step order: the fan steps down again this far below the trip. It is set at boot, not by picontrol. Empty if the trip points can't be read or there aren't four.
+             * @example [
+             *       5,
+             *       5,
+             *       5,
+             *       5
+             *     ]
+             */
+            fan_hyst_c: number[];
             allowed: components["schemas"]["Allowed"];
         };
         UpdateState: {

@@ -31,7 +31,11 @@ type Info struct {
 	// can override them.
 	FanLED          bool    `json:"fan_led"`
 	VibrationSwitch bool    `json:"vibration_switch"`
-	Allowed         Allowed `json:"allowed"`
+	// FanHystC is the kernel's hysteresis of each fan step's trip point, in
+	// step order: the fan steps down again that far below it. It is fixed
+	// at boot (D5). Empty if the trips can't be read or there aren't four.
+	FanHystC []float64 `json:"fan_hyst_c"`
+	Allowed  Allowed   `json:"allowed"`
 }
 
 // Allowed lists the values the config accepts for its enumerated keys.
@@ -135,7 +139,11 @@ type route struct {
 func (s *Server) apiRoutes() []route {
 	return []route{
 		{"GET /api/info", func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, s.Info)
+			info := s.Info
+			if info.FanHystC == nil {
+				info.FanHystC = []float64{}
+			}
+			writeJSON(w, http.StatusOK, info)
 		}},
 		{"GET /api/update", func(w http.ResponseWriter, r *http.Request) {
 			st := update.State{Current: s.Info.Version}

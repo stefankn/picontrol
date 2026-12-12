@@ -138,7 +138,9 @@
             max={rpmMax}
             ticks={rpmTicks}
             format={(v) => (v === 0 ? '0' : `${v / 1000}k`)}
-            series={[{ label: 'rpm', values: h.fan_rpm, class: 'stroke-secondary' }]}
+            series={[
+              { label: 'Fan speed', values: h.fan_rpm, class: 'stroke-secondary', format: (v) => `${Math.round(v)} rpm` },
+            ]}
           />
         </div>
         <div>
@@ -156,8 +158,8 @@
             ticks={[0, 50, 100]}
             format={(v) => `${v}%`}
             series={[
-              { label: 'cpu', values: h.cpu_percent, class: 'stroke-primary' },
-              { label: 'memory', values: h.memory_percent, class: 'stroke-accent' },
+              { label: 'CPU', values: h.cpu_percent, class: 'stroke-primary', format: percent },
+              { label: 'Memory', values: h.memory_percent, class: 'stroke-accent', format: percent },
             ]}
           />
         </div>

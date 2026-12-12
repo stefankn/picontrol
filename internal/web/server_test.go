@@ -190,6 +190,13 @@ func TestInfoAndStatus(t *testing.T) {
 	if code != 200 || !strings.Contains(body, `"hat":"0306V10"`) || !strings.Contains(body, `"rainbow_reverse"`) {
 		t.Errorf("info: %d %s", code, body)
 	}
+	if !strings.Contains(body, `"fan_hyst_c":[]`) {
+		t.Errorf("an unknown hysteresis should be an empty list: %s", body)
+	}
+	r.srv.Info.FanHystC = []float64{5, 5, 4.5, 5}
+	if _, body = r.do("GET", "/api/info", ""); !strings.Contains(body, `"fan_hyst_c":[5,5,4.5,5]`) {
+		t.Errorf("info: %s", body)
+	}
 
 	code, body = r.do("GET", "/api/status", "")
 	var st Status

@@ -324,7 +324,7 @@ components:
 
     Info:
       type: object
-      required: [version, hat, fan_led, vibration_switch, allowed]
+      required: [version, hat, fan_led, vibration_switch, fan_hyst_c, allowed]
       properties:
         version: { type: string, examples: [v0.1.0] }
         hat:
@@ -337,6 +337,15 @@ components:
         vibration_switch:
           type: boolean
           description: Whether the HAT revision has a vibration switch; the config can override it.
+        fan_hyst_c:
+          type: array
+          items: { type: number }
+          description: >
+            The kernel's hysteresis of each fan step's trip point in °C, in
+            step order: the fan steps down again this far below the trip. It
+            is set at boot, not by picontrol. Empty if the trip points can't
+            be read or there aren't four.
+          examples: [[5, 5, 5, 5]]
         allowed: { $ref: "#/components/schemas/Allowed" }
     UpdateState:
       type: object

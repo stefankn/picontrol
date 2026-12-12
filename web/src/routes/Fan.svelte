@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FanCurve from '../lib/FanCurve.svelte';
   import FanHistory from '../lib/FanHistory.svelte';
   import { ConfigForm } from '../lib/form.svelte';
   import { live } from '../lib/live.svelte';
@@ -13,30 +14,9 @@
   const MIN_C = 30;
   const MAX_C = 90;
 
-  // The step chart: temperature on x, fan step on y.
-  const W = 600;
-  const H = 180;
-  const PAD = { l: 36, r: 12, t: 10, b: 26 };
-  const x = (c: number) => PAD.l + ((c - MIN_C) / (MAX_C - MIN_C)) * (W - PAD.l - PAD.r);
-  const y = (step: number) => H - PAD.b - (step / 4) * (H - PAD.t - PAD.b);
-
-  const path = $derived.by(() => {
-    let d = `M ${x(MIN_C)} ${y(0)}`;
-    trips.forEach((t, i) => {
-      const tc = Math.min(MAX_C, Math.max(MIN_C, t));
-      d += ` H ${x(tc)} V ${y(i + 1)}`;
-    });
-    return d + ` H ${x(MAX_C)}`;
-  });
-
-  const ticks = $derived.by(() => {
-    const out: number[] = [];
-    for (let c = MIN_C; c <= MAX_C; c += 10) out.push(c);
-    return out;
-  });
-
   const now = $derived(live.status?.temperature_c ?? null);
   const step = $derived(live.status?.cpu_fan.step ?? null);
+  const hyst = $derived(live.info?.fan_hyst_c ?? []);
 </script>
 
 <div class="flex flex-col gap-4">
@@ -44,31 +24,14 @@
     <div class="card-body p-4">
       <h2 class="card-title text-base">CPU fan curve</h2>
       <p class="text-sm opacity-70">
-        The fan goes up one step at each temperature. The kernel steps it down again a little below each one.
+        The fan goes up one step at each temperature. The kernel steps it down again a little below each one{hyst.length
+          ? ', as the dashed line shows'
+          : ''}.
       </p>
 
-      <svg viewBox="0 0 {W} {H}" class="w-full mt-2" role="img" aria-label="Fan step by temperature">
-        {#each [0, 1, 2, 3, 4] as s}
-          <line x1={PAD.l} x2={W - PAD.r} y1={y(s)} y2={y(s)} class="stroke-base-300" />
-          <text x={PAD.l - 8} y={y(s) + 4} text-anchor="end" class="fill-base-content/60 text-[11px]">{s}</text>
-        {/each}
-        {#each ticks as c}
-          <text x={x(c)} y={H - 8} text-anchor="middle" class="fill-base-content/60 text-[11px]">
-            {Math.round(toUnit(c, unit))}°
-          </text>
-        {/each}
-        <path d={path} fill="none" class="stroke-primary" stroke-width="2.5" />
-        {#each trips as t, i}
-          <circle cx={x(Math.min(MAX_C, Math.max(MIN_C, t)))} cy={y(i + 1)} r="4" class="fill-primary" />
-        {/each}
-        {#if now !== null}
-          {@const nx = x(Math.min(MAX_C, Math.max(MIN_C, now)))}
-          <line x1={nx} x2={nx} y1={PAD.t} y2={H - PAD.b} class="stroke-secondary" stroke-dasharray="4 3" />
-          <text x={nx + 4} y={PAD.t + 10} class="fill-secondary text-[11px]">
-            {temperature(now, unit)}{step !== null ? `, step ${step}` : ''}
-          </text>
-        {/if}
-      </svg>
+      <div class="mt-2">
+        <FanCurve {trips} {hyst} {unit} {now} {step} minC={MIN_C} maxC={MAX_C} />
+      </div>
 
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-2">
         {#each [0, 1, 2, 3] as i}

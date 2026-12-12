@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* LayerChart's surfaces on daisyUI's base colours (history charts, D11). */
+@import 'layerchart/daisyui-5.css';
 @plugin 'daisyui' {
   themes:
     light --default,

@@ -59,7 +59,7 @@ const allowed = {
   button_actions: ['none', 'oled_next', 'oled_prev', 'show_shutdown_screen', 'shutdown', 'reboot'],
 };
 
-const info = { version: 'mock', hat: '0306V10', fan_led: false, vibration_switch: false, allowed };
+const info = { version: 'mock', hat: '0306V10', fan_led: false, vibration_switch: false, fan_hyst_c: [5, 5, 5, 5], allowed };
 const updateState = {
   current: 'mock',
   checked: true,
