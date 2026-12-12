@@ -1,4 +1,4 @@
-import type { Config, FieldError, History, Info, Patch, UpdateState } from './types';
+import type { Config, FieldError, History, Info, OLEDRenderAnswer, OLEDRenderRequest, OLEDVars, Patch, UpdateState } from './types';
 
 /** An error answer from the API. fields lists invalid config values. */
 export class APIError extends Error {
@@ -41,5 +41,9 @@ export const checkUpdate = () => call<UpdateState>('POST', 'update/check');
 export const getHistory = (from?: number) => call<History>('GET', 'history' + (from === undefined ? '' : `?from=${from}`));
 export const getConfig = () => call<Config>('GET', 'config');
 export const patchConfig = (patch: Patch) => call<Config>('PATCH', 'config', patch);
+/** Draws an OLED page, saved or not, as the display would. */
+export const renderOLED = (req: OLEDRenderRequest) => call<OLEDRenderAnswer>('POST', 'oled/render', req);
+/** The variables scripts have set for custom pages. */
+export const getOLEDVars = () => call<OLEDVars>('GET', 'oled/vars');
 export const system = (action: 'poweroff' | 'reboot' | 'restart') =>
   call<{ status: string }>('POST', 'system/' + action);

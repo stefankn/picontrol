@@ -30,7 +30,7 @@ This is an unofficial project. It isn't affiliated with or endorsed by SunFounde
   - **Status:** temperatures, fan speeds, CPU, memory, disk and IP addresses.
   - **Fan:** curve editor and case fan mode.
   - **LEDs:** colour, effect, speed and brightness.
-  - **Display:** pages (custom ones too), rotation and sleep timeout.
+  - **Display:** pages, rotation and sleep timeout, a live preview, and an editor for your own pages.
   - **System:** button actions, reboot and shutdown.
 
 ## Supported hardware
@@ -178,6 +178,7 @@ picontrol serves its API on `server.listen` (default `:8081`). There is no login
 | `GET /api/config` | the config |
 | `PATCH /api/config` | change it with a JSON merge patch; `null` restores a default. Invalid values give 400 with `{"errors": [{"path", "message"}]}` |
 | `GET /api/status` | temperature, CPU fan, case fans, CPU, memory, disks, IPs |
+| `POST /api/oled/render` | draw a page, saved or not, as a PNG with the live values: `{"page": "mix"}` or `{"custom_page": {...}}` |
 | `GET /api/oled/vars` | the variables custom pages show with `{var:<name>}` |
 | `PATCH /api/oled/vars` | set variables (`{"vars": {"name": "value"}}`), delete them with `null`; optional `ttl_s` and `wake` |
 | `POST /api/system/reboot`, `/poweroff` | reboot or shut down, showing "POWER OFF" on the OLED |
@@ -196,6 +197,8 @@ curl -X POST -H 'Content-Type: application/json' http://pi.local:8081/api/system
 ```
 
 ### Custom OLED pages
+
+The Display screen has an editor for them: add and arrange elements, pick live values, and see the page as the display will draw it before you save. The same can be done through the API, as below. `picontrol render -png < request.json > page.png` draws a page with example values on any machine, without a Pi.
 
 Besides the four built-in pages, `oled.custom_pages` holds pages of your own, by name. `oled.pages` shows one as `custom:<name>`. A page is a list of elements, drawn in order on the 128×64 screen:
 

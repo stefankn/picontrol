@@ -40,7 +40,7 @@ tags:
   - name: status
     description: What picontrol and the hardware report.
   - name: display
-    description: Variables for the OLED's custom pages, set by scripts.
+    description: The OLED's pages drawn as images, and the variables custom pages show.
   - name: system
     description: Power off, reboot, restart picontrol.
   - name: meta
@@ -276,6 +276,52 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "421": { $ref: "#/components/responses/MisdirectedRequest" }
+  /api/oled/render:
+    post:
+      tags: [display]
+      operationId: renderOLED
+      summary: Draw an OLED page
+      description: |
+        Draws a page as the display would show it, with the current figures,
+        variables, `temperature_unit` and `scroll_interval_s`, but without
+        rotation. Give `page` for a built-in or saved page, or `custom_page`
+        for a page that isn't saved, such as one being edited; an invalid
+        `custom_page` gives 400 with each problem. `t_ms` is the time since
+        the page was first shown: scrolling text and `{ip}` change with it.
+        Nothing is shown on the display.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OLEDRenderRequest" }
+            example: { custom_page: { elements: [{ type: text, x: 0, y: 0, size: 14, text: "CPU {cpu}" }] }, t_ms: 0 }
+      responses:
+        "200":
+          description: The page as an image.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OLEDRenderAnswer" }
+        "400":
+          description: >
+            The body is not a JSON object, has neither or both of `page` and
+            `custom_page`, or a value is invalid; then `errors` lists each
+            one, with paths such as `custom_page.elements[2].size`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: "`page` names no built-in or saved page."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: The request is larger than 64 KiB.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
   /api/system/{action}:
     post:
       tags: [system]
@@ -439,7 +485,19 @@ components:
     Allowed:
       description: The values the config accepts for its enumerated keys.
       type: object
-      required: [temperature_units, led_styles, oled_rotations, oled_pages, button_gestures, button_actions]
+      required:
+        - temperature_units
+        - led_styles
+        - oled_rotations
+        - oled_pages
+        - oled_element_types
+        - oled_icons
+        - oled_placeholders
+        - oled_text_aligns
+        - oled_text_overflows
+        - oled_bar_values
+        - button_gestures
+        - button_actions
       properties:
         temperature_units: { type: array, items: { $ref: "#/components/schemas/TemperatureUnit" } }
         led_styles: { type: array, items: { $ref: "#/components/schemas/LEDStyle" } }
@@ -448,6 +506,15 @@ components:
           description: The built-in pages; custom pages are added as `custom:<name>`.
           type: array
           items: { $ref: "#/components/schemas/OLEDBuiltinPage" }
+        oled_element_types: { type: array, items: { type: string }, description: The element types of custom pages. }
+        oled_icons: { type: array, items: { type: string } }
+        oled_placeholders:
+          description: Placeholder names for text; disk takes an optional disk name and var a variable's name.
+          type: array
+          items: { type: string }
+        oled_text_aligns: { type: array, items: { type: string } }
+        oled_text_overflows: { type: array, items: { type: string } }
+        oled_bar_values: { type: array, items: { type: string }, description: Besides disk:<name>. }
         button_gestures: { type: array, items: { $ref: "#/components/schemas/ButtonGesture" } }
         button_actions: { type: array, items: { $ref: "#/components/schemas/ButtonAction" } }
 
@@ -462,6 +529,21 @@ components:
       type: string
       pattern: "^(mix|performance|ips|disk|custom:[a-z0-9][a-z0-9_-]{0,31})$"
       examples: [mix, "custom:home"]
+    OLEDRenderRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        page: { $ref: "#/components/schemas/OLEDPage" }
+        custom_page: { $ref: "#/components/schemas/OLEDCustomPage" }
+        t_ms: { type: integer, minimum: 0, maximum: 3600000, description: The page time in milliseconds; 0 when left out. }
+    OLEDRenderAnswer:
+      type: object
+      required: [image, moving]
+      properties:
+        image: { type: string, description: "A 128×64 PNG as a data: URL." }
+        moving:
+          type: boolean
+          description: Whether the page has scrolling text, so that it looks different at later `t_ms`.
     OLEDVarsPatch:
       type: object
       additionalProperties: false

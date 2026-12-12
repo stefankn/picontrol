@@ -56,6 +56,15 @@ func commands() []command {
 			run: runUpdate,
 		},
 		{
+			name:    "render",
+			args:    "[-config file] [-vars json] [-png] < request.json",
+			summary: "draw an OLED page as an image, with example figures",
+			detail: "Reads a request as POST /api/oled/render takes it, such as {\"page\": \"mix\"} or\n" +
+				"{\"custom_page\": {\"elements\": [...]}, \"t_ms\": 0}, and writes the answer: a 128×64 PNG.\n" +
+				"It uses fixed example figures and touches no hardware, so it runs anywhere.",
+			run: renderPage,
+		},
+		{
 			name:    "version",
 			summary: "print the version",
 			run:     printVersion,

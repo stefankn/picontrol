@@ -130,11 +130,23 @@ func (v *validator) customPages(pages map[string]OLEDCustomPage) {
 		if !pageNameRE.MatchString(name) {
 			v.add(path, "the name must be 1 to 32 of a-z, 0-9, _ and -, starting with a letter or digit")
 		}
-		els := pages[name].Elements
-		v.check(len(els) <= MaxPageElements, path+".elements", fmt.Sprintf("must have at most %d elements", MaxPageElements))
-		for i, e := range els {
-			v.element(fmt.Sprintf("%s.elements[%d]", path, i), e)
-		}
+		v.page(path, pages[name])
+	}
+}
+
+// ValidateCustomPage checks one custom page, such as one being edited
+// before it is saved. Paths start with prefix: "custom_page" gives
+// "custom_page.elements[2].size". It returns nil or the errors.
+func ValidateCustomPage(p OLEDCustomPage, prefix string) ValidationErrors {
+	var v validator
+	v.page(prefix, p)
+	return v.errs
+}
+
+func (v *validator) page(path string, p OLEDCustomPage) {
+	v.check(len(p.Elements) <= MaxPageElements, path+".elements", fmt.Sprintf("must have at most %d elements", MaxPageElements))
+	for i, e := range p.Elements {
+		v.element(fmt.Sprintf("%s.elements[%d]", path, i), e)
 	}
 }
 

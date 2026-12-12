@@ -218,3 +218,33 @@ func TestMergeKnownKeepsUnknownKeys(t *testing.T) {
 		t.Error("mergeKnown modified raw")
 	}
 }
+
+func TestValidateCustomPage(t *testing.T) {
+	p := OLEDCustomPage{Elements: []OLEDElement{{Type: "text", Size: 12, Text: "ok"}, {Type: "text", Size: 40}}}
+	errs := ValidateCustomPage(p, "custom_page")
+	if len(errs) != 1 || errs[0].Path != "custom_page.elements[1].size" {
+		t.Errorf("errors %v", errs)
+	}
+	if errs := ValidateCustomPage(OLEDCustomPage{}, "custom_page"); errs != nil {
+		t.Errorf("empty page: %v", errs)
+	}
+}
+
+func TestDecodeCustomPage(t *testing.T) {
+	p, err := DecodeCustomPage([]byte(`{"elements": [{"type": "text", "x": 1, "y": 2, "size": 12, "text": "hi"}]}`), "custom_page")
+	if err != nil || len(p.Elements) != 1 || p.Elements[0].Text != "hi" || p.Elements[0].X != 1 {
+		t.Fatalf("got %+v, %v", p, err)
+	}
+	for _, tc := range []struct{ in, path string }{
+		{`[]`, "custom_page"},
+		{`{"elements": [{"type": "text", "szie": 12}]}`, "custom_page.elements[0].szie"},
+		{`{"colour": 1}`, "custom_page.colour"},
+		{`{"elements": [{"type": "text", "size": "big"}]}`, "custom_page.elements[0].size"},
+	} {
+		_, err := DecodeCustomPage([]byte(tc.in), "custom_page")
+		var verrs ValidationErrors
+		if !errors.As(err, &verrs) || len(verrs) != 1 || verrs[0].Path != tc.path {
+			t.Errorf("%s: %v; want one error at %s", tc.in, err, tc.path)
+		}
+	}
+}

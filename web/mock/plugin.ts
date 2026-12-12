@@ -1,9 +1,13 @@
 // A stand-in for picontrol's API, for `npm run dev` on a machine without the
 // Pi. It keeps the config in memory, checks a few values the way
 // internal/config/validate.go does, and makes up a status once a second.
-// It is not part of the build.
+// OLED previews come from `picontrol render`, which it builds with Go on
+// start, so they are exact. It is not part of the build.
 
+import { execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -56,6 +60,13 @@ const allowed = {
   led_styles: ['solid', 'breathing', 'flow', 'flow_reverse', 'rainbow', 'rainbow_reverse', 'hue_cycle'],
   oled_rotations: [0, 180],
   oled_pages: ['mix', 'performance', 'ips', 'disk'],
+  // Copied from internal/config/config.go.
+  oled_element_types: ['text', 'icon', 'bar', 'line', 'rect'],
+  oled_icons: ['cpu', 'temp', 'ram', 'fan', 'lan', 'wifi', 'error', 'power', 'sd', 'nvme', 'usb', 'cpu_small', 'temp_small', 'ram_small'],
+  oled_placeholders: ['cpu', 'temp', 'mem', 'mem_used', 'fan_rpm', 'ip', 'hostname', 'uptime', 'time', 'date', 'disk', 'var'],
+  oled_text_aligns: ['left', 'center', 'right'],
+  oled_text_overflows: ['clip', 'scroll', 'shrink'],
+  oled_bar_values: ['cpu', 'mem', 'disk'],
   button_gestures: ['click', 'double_click', 'long_press', 'long_press_released'],
   button_actions: ['none', 'oled_next', 'oled_prev', 'show_shutdown_screen', 'shutdown', 'reboot'],
 };
@@ -75,7 +86,11 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 function merge(target: Obj, patch: Obj, dflt: Obj): Obj {
   const out: Obj = { ...target };
   for (const [k, v] of Object.entries(patch)) {
-    if (v === null) out[k] = structuredClone(dflt[k]);
+    if (v === null) {
+      // Back to the default, or gone if there is none (a custom page).
+      if (k in dflt) out[k] = structuredClone(dflt[k]);
+      else delete out[k];
+    }
     else if (isObj(v) && isObj(out[k])) out[k] = merge(out[k] as Obj, v, (dflt[k] as Obj) ?? {});
     else out[k] = v;
   }
@@ -117,8 +132,51 @@ function validate(c: any): { path: string; message: string }[] {
   return errs;
 }
 
+// picontrol render, built once from the Go sources for exact OLED previews.
+const repo = fileURLToPath(new URL('../../', import.meta.url));
+const cache = fileURLToPath(new URL('../node_modules/.cache/picontrol-render/', import.meta.url));
+let renderBin: Promise<string> | null = null;
+function buildRender(): Promise<string> {
+  renderBin ??= mkdir(cache, { recursive: true }).then(
+    () =>
+      new Promise((resolve, reject) => {
+        const out = cache + 'picontrol';
+        execFile('go', ['build', '-o', out, './cmd/picontrol'], { cwd: repo }, (err, _stdout, stderr) => {
+          if (err) {
+            renderBin = null; // try again on the next preview
+            reject(new Error(`building picontrol render failed (is Go installed?): ${stderr || err.message}`));
+          } else resolve(out);
+        });
+      }),
+  );
+  return renderBin;
+}
+
+// Draws a render request with the mock's config and variables; the answer
+// is {status, body}, as the API would send it.
+async function render(reqBody: string, config: Obj, vars: Record<string, string>): Promise<{ status: number; body: unknown }> {
+  const bin = await buildRender();
+  const cfgPath = cache + 'config.json';
+  await writeFile(cfgPath, JSON.stringify(config));
+  return new Promise((resolve, reject) => {
+    const p = spawn(bin, ['render', '-http', '-config', cfgPath, '-vars', JSON.stringify(vars)]);
+    let out = '';
+    let errOut = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (errOut += d));
+    p.on('error', reject);
+    p.on('close', (code) => {
+      if (code !== 0) return reject(new Error(errOut.trim() || `picontrol render exited with ${code}`));
+      resolve(JSON.parse(out));
+    });
+    p.stdin.end(reqBody);
+  });
+}
+
 export function mockBackend(): Plugin {
   let config = defaults();
+  // Variables, as if a radio script had set them.
+  let vars: Record<string, string> = { artist: 'Daft Punk', title: 'Something About Us (Love Theme)' };
   // A custom page, as if one had been added through the API.
   (config.oled as any).custom_pages = {
     home: {
@@ -223,6 +281,7 @@ export function mockBackend(): Plugin {
         broadcast({ type: 'status', status: latest });
       }, 1000);
       server.httpServer?.on('close', () => clearInterval(timer));
+      buildRender().catch((e) => server.config.logger.warn(String(e))); // ahead of the first preview
 
       server.middlewares.use('/api', async (req, res) => {
         const path = req.url?.split('?')[0] ?? '';
@@ -239,6 +298,30 @@ export function mockBackend(): Plugin {
           return json(res, 200, updateState);
         }
         if (req.method === 'GET' && path === '/status') return json(res, 200, latest);
+        if (req.method === 'POST' && path === '/oled/render') {
+          try {
+            const ans = await render(await body(req), config, vars);
+            return json(res, ans.status, ans.body);
+          } catch (e) {
+            return json(res, 503, { error: e instanceof Error ? e.message : String(e) });
+          }
+        }
+        if (req.method === 'GET' && path === '/oled/vars') {
+          return json(res, 200, { vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, { value: v }])) });
+        }
+        if (req.method === 'PATCH' && path === '/oled/vars') {
+          let patch: any;
+          try {
+            patch = JSON.parse(await body(req));
+          } catch {
+            return json(res, 400, { error: 'the patch is not valid JSON' });
+          }
+          for (const [k, v] of Object.entries(patch?.vars ?? {})) {
+            if (v === null) delete vars[k];
+            else vars[k] = String(v);
+          }
+          return json(res, 200, { vars: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, { value: v }])) });
+        }
         if (req.method === 'GET' && path === '/history') {
           const q = new URL(req.url ?? '', 'http://mock').searchParams;
           const num = (name: string, def: number) => (q.has(name) ? Number(q.get(name)) : def);

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stefankn/picontrol/internal/config"
 	"github.com/stefankn/picontrol/internal/history"
+	"github.com/stefankn/picontrol/internal/oled"
 )
 
 // message is what the WebSocket sends: {"type": "status", "status": ...}
@@ -26,7 +27,7 @@ type message struct {
 // and sends each sample and every config change to the WebSocket
 // clients.
 type hub struct {
-	collect  func() Status
+	collect  func() (Status, oled.Snapshot)
 	store    *config.Store
 	interval time.Duration
 	// writeTimeout is how long a client may take to accept a message
@@ -37,6 +38,7 @@ type hub struct {
 
 	mu      sync.Mutex
 	latest  Status
+	snap    oled.Snapshot // what latest was made from, for the OLED preview
 	sampled bool
 	clients map[*client]struct{}
 }
@@ -51,7 +53,7 @@ type client struct {
 
 func (c *client) drop() { c.once.Do(func() { close(c.gone) }) }
 
-func newHub(collect func() Status, store *config.Store, interval time.Duration) *hub {
+func newHub(collect func() (Status, oled.Snapshot), store *config.Store, interval time.Duration) *hub {
 	return &hub{
 		collect:      collect,
 		store:        store,
@@ -83,12 +85,27 @@ func (h *hub) run(ctx context.Context) {
 }
 
 func (h *hub) sample() Status {
-	st := h.collect()
+	st, snap := h.collect()
 	h.mu.Lock()
-	h.latest, h.sampled = st, true
+	h.latest, h.snap, h.sampled = st, snap, true
 	h.mu.Unlock()
 	h.history.Add(toSample(st))
 	return st
+}
+
+// snapshot returns the OLED snapshot of the latest sample, or samples now
+// if there is none yet.
+func (h *hub) snapshot() oled.Snapshot {
+	h.mu.Lock()
+	snap, ok := h.snap, h.sampled
+	h.mu.Unlock()
+	if !ok {
+		h.sample()
+		h.mu.Lock()
+		snap = h.snap
+		h.mu.Unlock()
+	}
+	return snap
 }
 
 // status returns the latest sample, or samples now if there is none yet.

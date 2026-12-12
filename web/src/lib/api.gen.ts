@@ -158,6 +158,32 @@ export interface paths {
         patch: operations["patchOLEDVars"];
         trace?: never;
     };
+    "/api/oled/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw an OLED page
+         * @description Draws a page as the display would show it, with the current figures,
+         *     variables, `temperature_unit` and `scroll_interval_s`, but without
+         *     rotation. Give `page` for a built-in or saved page, or `custom_page`
+         *     for a page that isn't saved, such as one being edited; an invalid
+         *     `custom_page` gives 400 with each problem. `t_ms` is the time since
+         *     the page was first shown: scrolling text and `{ip}` change with it.
+         *     Nothing is shown on the display.
+         */
+        post: operations["renderOLED"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system/{action}": {
         parameters: {
             query?: never;
@@ -293,6 +319,15 @@ export interface components {
             oled_rotations: components["schemas"]["OLEDRotation"][];
             /** @description The built-in pages; custom pages are added as `custom:<name>`. */
             oled_pages: components["schemas"]["OLEDBuiltinPage"][];
+            /** @description The element types of custom pages. */
+            oled_element_types: string[];
+            oled_icons: string[];
+            /** @description Placeholder names for text; disk takes an optional disk name and var a variable's name. */
+            oled_placeholders: string[];
+            oled_text_aligns: string[];
+            oled_text_overflows: string[];
+            /** @description Besides disk:<name>. */
+            oled_bar_values: string[];
             button_gestures: components["schemas"]["ButtonGesture"][];
             button_actions: components["schemas"]["ButtonAction"][];
         };
@@ -310,6 +345,18 @@ export interface components {
          * @example custom:home
          */
         OLEDPage: string;
+        OLEDRenderRequest: {
+            page?: components["schemas"]["OLEDPage"];
+            custom_page?: components["schemas"]["OLEDCustomPage"];
+            /** @description The page time in milliseconds; 0 when left out. */
+            t_ms?: number;
+        };
+        OLEDRenderAnswer: {
+            /** @description A 128×64 PNG as a data: URL. */
+            image: string;
+            /** @description Whether the page has scrolling text, so that it looks different at later `t_ms`. */
+            moving: boolean;
+        };
         OLEDVarsPatch: {
             /** @description Names to set, with their values; null deletes a variable. */
             vars?: {
@@ -920,6 +967,76 @@ export interface operations {
                 };
             };
             /** @description The patch is larger than 16 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            415: components["responses"]["UnsupportedMediaType"];
+            421: components["responses"]["MisdirectedRequest"];
+        };
+    };
+    renderOLED: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "custom_page": {
+                 *         "elements": [
+                 *           {
+                 *             "type": "text",
+                 *             "x": 0,
+                 *             "y": 0,
+                 *             "size": 14,
+                 *             "text": "CPU {cpu}"
+                 *           }
+                 *         ]
+                 *       },
+                 *       "t_ms": 0
+                 *     }
+                 */
+                "application/json": components["schemas"]["OLEDRenderRequest"];
+            };
+        };
+        responses: {
+            /** @description The page as an image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OLEDRenderAnswer"];
+                };
+            };
+            /** @description The body is not a JSON object, has neither or both of `page` and `custom_page`, or a value is invalid; then `errors` lists each one, with paths such as `custom_page.elements[2].size`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description `page` names no built-in or saved page. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request is larger than 64 KiB. */
             413: {
                 headers: {
                     [name: string]: unknown;

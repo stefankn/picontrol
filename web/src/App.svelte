@@ -2,6 +2,7 @@
   import { onMount, type Component } from 'svelte';
   import { Activity, Fan, Lightbulb, Monitor, Settings, LoaderCircle, BookOpen } from '@lucide/svelte';
   import { live } from './lib/live.svelte';
+  import { route } from './lib/route.svelte';
   import Logo from './lib/Logo.svelte';
   import PowerMenu from './lib/PowerMenu.svelte';
   import StatusPage from './routes/Status.svelte';
@@ -19,9 +20,11 @@
     { id: 'system', label: 'System', icon: Settings, page: SystemPage },
   ];
 
-  // Hash routing (#/fan), so the Go file server needs no SPA fallback.
+  // Hash routing (#/fan), so the Go file server needs no SPA fallback. The
+  // rest of the hash (#/display/edit/home) is a view of the screen.
   function fromHash(): Tab {
-    const id = location.hash.replace(/^#\/?/, '');
+    const [id, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+    route.sub = rest.map(decodeURIComponent).join('/');
     return tabs.find((t) => t.id === id) ?? tabs[0];
   }
   let current = $state(fromHash());

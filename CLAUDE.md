@@ -18,7 +18,7 @@ While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl 
 
 ## Layout
 
-- `cmd/picontrol`: the service, and the commands `probe [-watch 1s]` (prints the hardware status), `grant-trips`, `restore-trips`, `update` and `version`.
+- `cmd/picontrol`: the service, and the commands `probe [-watch 1s]` (prints the hardware status), `grant-trips`, `restore-trips`, `update`, `render` (draws an OLED page from a request on stdin, with example figures; no hardware) and `version`.
 - `internal/config`: the JSON config (`/etc/picontrol/config.json`), validation, atomic saves, JSON merge patches (`config.Store.Patch`), subscribers.
 - `internal/hw`: the drivers, all pure Go:
   - `hat`: the HAT revision from the device tree;
@@ -32,8 +32,8 @@ While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl 
 - `internal/stats`: CPU, memory, IPs and disks from `/proc` and `/sys`.
 - `internal/history`: the last hour of status samples in memory, for `GET /api/history` and the charts.
 - `internal/update`: `picontrol update` (download, checksum, run the release's `install.sh`, roll back the binary on failure) and `update.Checker`, which looks for new releases for the web UI.
-- `internal/web`: routes, the guard (Host and Origin checks, JSON content type on writes; there is no login), the status hub, the WebSocket, the placeholder page for builds without the UI, `/api/oled/vars` (`vars.go`). `POST /api/system/restart` exits with status 3, which systemd restarts.
-- `web/`: Svelte 5, Tailwind CSS, daisyUI, Lucide, LayerChart. Five screens (Status, Fan, LEDs, Display, System), the LED preview in the browser, Swagger UI as a second page. `web/mock` is the mock backend for `just ui-dev`. Package `web` embeds `web/dist` (`webui.FS()`).
+- `internal/web`: routes, the guard (Host and Origin checks, JSON content type on writes; there is no login), the status hub, the WebSocket, the placeholder page for builds without the UI, `/api/oled/vars` (`vars.go`), `/api/oled/render` (`render.go`, shared with `picontrol render`). `POST /api/system/restart` exits with status 3, which systemd restarts.
+- `web/`: Svelte 5, Tailwind CSS, daisyUI, Lucide, LayerChart. Five screens (Status, Fan, LEDs, Display, System), the LED preview in the browser, the OLED page editor (`PageEditor.svelte`, routed as `#/display/edit/<name>`) and preview (`OledPreview.svelte`), Swagger UI as a second page. `web/mock` is the mock backend for `just ui-dev`; it builds `picontrol render` with Go for OLED previews. Package `web` embeds `web/dist` (`webui.FS()`).
 - `deploy/`: `picontrol.service` (runs as user `picontrol`, sandboxed; `ExecStartPre=+-… grant-trips`, `Conflicts=pironman5`), `picontrol.sysusers`, the polkit rule `50-picontrol.rules` (power-off and reboot), `install.sh` and `uninstall.sh`. No udev rules are needed (research.md).
 
 ## Not yet verified on the Pi
@@ -44,6 +44,7 @@ While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl 
 - The rollback of `picontrol update` after a failed `install.sh`, and `-version` to go back to an older release.
 - The history charts, and the "Check now" button.
 - Scrolling text on the OLED: its smoothness at 10 frames a second, and the CPU use while it scrolls.
+- The OLED page editor and preview against the Pi.
 
 ## Building and checking
 

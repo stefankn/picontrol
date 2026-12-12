@@ -1,12 +1,14 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -157,7 +159,10 @@ func firstObject(l []any) (map[string]any, bool) {
 
 // typeError turns a JSON type mismatch into a FieldError on the field's
 // path, such as "leds.brightness: must be a number".
-func typeError(err error) error {
+func typeError(err error) error { return typeErrorAt(err, "") }
+
+// typeErrorAt is typeError for a value found at prefix.
+func typeErrorAt(err error, prefix string) error {
 	var te *json.UnmarshalTypeError
 	if !errors.As(err, &te) {
 		return err
@@ -173,9 +178,47 @@ func typeError(err error) error {
 			want = "a whole number"
 		}
 	}
-	path := te.Field
+	path := joinPath(prefix, indexPath(te.Field))
 	if path == "" {
 		path = "(root)"
 	}
 	return ValidationErrors{{Path: path, Message: "must be " + want}}
+}
+
+// indexPath writes the list indexes in an encoding/json field path, such
+// as "elements.0.size", the way validation does: "elements[0].size".
+func indexPath(field string) string {
+	var b strings.Builder
+	for i, part := range strings.Split(field, ".") {
+		if _, err := strconv.Atoi(part); err == nil && i > 0 {
+			b.WriteString("[" + part + "]")
+			continue
+		}
+		if i > 0 {
+			b.WriteByte('.')
+		}
+		b.WriteString(part)
+	}
+	return b.String()
+}
+
+// DecodeCustomPage reads a custom page given on its own, such as one being
+// edited, at path prefix. Unknown keys and values of the wrong type are
+// ValidationErrors, as in Store.Patch; the values aren't validated (see
+// ValidateCustomPage).
+func DecodeCustomPage(data []byte, prefix string) (OLEDCustomPage, error) {
+	var m map[string]any
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if dec.Decode(&m) != nil || m == nil {
+		return OLEDCustomPage{}, ValidationErrors{{Path: prefix, Message: "must be an object with elements"}}
+	}
+	if errs := unknownIn(openMaps["oled.custom_pages"], m, prefix); len(errs) > 0 {
+		return OLEDCustomPage{}, errs
+	}
+	var p OLEDCustomPage
+	if err := json.Unmarshal(data, &p); err != nil {
+		return OLEDCustomPage{}, typeErrorAt(err, prefix)
+	}
+	return p, nil
 }

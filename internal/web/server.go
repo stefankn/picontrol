@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,8 +46,15 @@ type Allowed struct {
 	LEDStyles        []string `json:"led_styles"`
 	OLEDRotations    []int    `json:"oled_rotations"`
 	OLEDPages        []string `json:"oled_pages"`
-	ButtonGestures   []string `json:"button_gestures"`
-	ButtonActions    []string `json:"button_actions"`
+	// The values for the elements of custom pages.
+	OLEDElementTypes  []string `json:"oled_element_types"`
+	OLEDIcons         []string `json:"oled_icons"`
+	OLEDPlaceholders  []string `json:"oled_placeholders"`
+	OLEDTextAligns    []string `json:"oled_text_aligns"`
+	OLEDTextOverflows []string `json:"oled_text_overflows"`
+	OLEDBarValues     []string `json:"oled_bar_values"`
+	ButtonGestures    []string `json:"button_gestures"`
+	ButtonActions     []string `json:"button_actions"`
 }
 
 // AllowedValues returns the lists from the config package.
@@ -56,8 +64,15 @@ func AllowedValues() Allowed {
 		LEDStyles:        config.LEDStyles,
 		OLEDRotations:    config.OLEDRotations,
 		OLEDPages:        config.OLEDPages,
-		ButtonGestures:   config.ButtonGestures,
-		ButtonActions:    config.ButtonActions,
+		// Without "", which the config takes for the default.
+		OLEDElementTypes:  config.OLEDElementTypes,
+		OLEDIcons:         config.OLEDIcons,
+		OLEDPlaceholders:  config.OLEDPlaceholders,
+		OLEDTextAligns:    slices.DeleteFunc(slices.Clone(config.OLEDTextAligns), func(s string) bool { return s == "" }),
+		OLEDTextOverflows: slices.DeleteFunc(slices.Clone(config.OLEDTextOverflows), func(s string) bool { return s == "" }),
+		OLEDBarValues:     config.OLEDBarValues,
+		ButtonGestures:    config.ButtonGestures,
+		ButtonActions:     config.ButtonActions,
 	}
 }
 
@@ -104,7 +119,7 @@ var placeholder []byte
 // exported for tests; Run uses it.
 func (s *Server) Handler() http.Handler {
 	if s.hub == nil {
-		s.hub = newHub(s.Status.Collect, s.Store, s.interval())
+		s.hub = newHub(s.Status.collect, s.Store, s.interval())
 	}
 	mux := http.NewServeMux()
 	for _, rt := range s.apiRoutes() {
@@ -168,6 +183,7 @@ func (s *Server) apiRoutes() []route {
 		{"GET /api/history", s.history},
 		{"GET /api/oled/vars", s.getVars},
 		{"PATCH /api/oled/vars", s.patchVars},
+		{"POST /api/oled/render", s.renderOLED},
 		{"POST /api/system/{action}", s.system},
 		{"GET /api/ws", s.hub.serveWS},
 		{"GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {

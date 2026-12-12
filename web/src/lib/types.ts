@@ -16,6 +16,11 @@ export type UpdateState = Schemas['UpdateState'];
 export type FieldError = Schemas['FieldError'];
 export type OLEDPage = Schemas['OLEDPage'];
 export type WSMessage = Schemas['WSMessage'];
+export type OLEDCustomPage = Schemas['OLEDCustomPage'];
+export type OLEDElement = Schemas['OLEDElement'];
+export type OLEDRenderRequest = Schemas['OLEDRenderRequest'];
+export type OLEDRenderAnswer = Schemas['OLEDRenderAnswer'];
+export type OLEDVars = Schemas['OLEDVars'];
 
 /** A JSON merge patch (RFC 7396) of the config. */
 export type Patch = Schemas['ConfigPatch'];

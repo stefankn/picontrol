@@ -73,9 +73,17 @@ type StatusSource struct {
 
 // Collect reads everything once.
 func (s StatusSource) Collect() Status {
+	st, _ := s.collect()
+	return st
+}
+
+// collect reads everything once, and also returns the OLED snapshot the
+// status was made from (oled.Unknown without Sample).
+func (s StatusSource) collect() (Status, oled.Snapshot) {
 	st := Status{Time: time.Now(), Disks: []Disk{}, IPs: []IP{}}
+	snap := oled.Unknown()
 	if s.Sample != nil {
-		snap := s.Sample()
+		snap = s.Sample()
 		st.TemperatureC = number(snap.TempC)
 		st.CPUPercent = number(snap.CPUPercent)
 		if snap.HaveMemory {
@@ -103,7 +111,7 @@ func (s StatusSource) Collect() Status {
 			st.CaseFans.On = &on
 		}
 	}
-	return st
+	return st, snap
 }
 
 func number(f float64) *float64 {
