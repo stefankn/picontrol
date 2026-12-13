@@ -38,6 +38,9 @@ type Info struct {
 	// at boot. Empty if the trips can't be read or there aren't four.
 	FanHystC []float64 `json:"fan_hyst_c"`
 	Allowed  Allowed   `json:"allowed"`
+	// Docker is picontrol's access to the Docker Engine, as
+	// stats.DockerAbsent and the others; it is filled in for each request.
+	Docker string `json:"docker"`
 }
 
 // Allowed lists the values the config accepts for its enumerated keys.
@@ -106,6 +109,11 @@ type Server struct {
 	// Connections lists the TCP connections for /api/connections; nil
 	// answers 404.
 	Connections ConnectionLister
+	// Docker tells picontrol's access to the Docker Engine and the
+	// containers' names; nil is as without Docker.
+	Docker DockerInfo
+	// Containers lists the containers for /api/containers; nil lists none.
+	Containers ContainerLister
 	// Network reads the interfaces for /api/network; nil answers 404.
 	Network NetworkReader
 	// Hostname is the Pi's hostname, for the Host check (see guard).
@@ -172,6 +180,7 @@ func (s *Server) apiRoutes() []route {
 			if info.FanHystC == nil {
 				info.FanHystC = []float64{}
 			}
+			info.Docker = s.dockerAccess()
 			writeJSON(w, http.StatusOK, info)
 		}},
 		{"GET /api/update", func(w http.ResponseWriter, r *http.Request) {
@@ -191,6 +200,7 @@ func (s *Server) apiRoutes() []route {
 		}},
 		{"GET /api/history", s.history},
 		{"GET /api/processes", s.processes},
+		{"GET /api/containers", s.containers},
 		{"GET /api/ports", s.ports},
 		{"GET /api/network", s.network},
 		{"GET /api/connections", s.connections},

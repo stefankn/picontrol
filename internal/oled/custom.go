@@ -112,6 +112,14 @@ func value(p config.TextPart, s Snapshot, opt Options, t time.Duration) string {
 		return bitrate(findRate(s.Net, p.Arg, func(r stats.Rate) float64 { return r.RxBps }))
 	case "net_tx":
 		return bitrate(findRate(s.Net, p.Arg, func(r stats.Rate) float64 { return r.TxBps }))
+	case "containers":
+		if c := s.Containers; c != nil {
+			return fmt.Sprintf("%d/%d", c.Running, c.Total)
+		}
+	case "containers_unhealthy":
+		if c := s.Containers; c != nil {
+			return fmt.Sprint(c.Unhealthy)
+		}
 	case "var":
 		if v := s.Vars[p.Arg]; v != "" {
 			return v

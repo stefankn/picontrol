@@ -38,6 +38,9 @@ type Process struct {
 	MemPercent float64 `json:"mem_percent"`
 	Unit       *string `json:"unit"`
 	Container  *string `json:"container"`
+	// ContainerName is the container's name, when picontrol may ask
+	// Docker.
+	ContainerName *string `json:"container_name"`
 }
 
 func (s *Server) processes(w http.ResponseWriter, r *http.Request) {
@@ -51,25 +54,27 @@ func (s *Server) processes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "reading the processes: "+err.Error())
 		return
 	}
+	names := s.containerNames()
 	ans := ProcessList{Time: time.Now(), Total: len(list), Processes: make([]Process, len(list))}
 	for i, p := range list {
 		ans.Threads += p.Threads
 		ans.Processes[i] = Process{
-			PID:        p.PID,
-			PPID:       p.PPID,
-			Name:       p.Name,
-			Cmdline:    p.Cmdline,
-			UID:        p.UID,
-			User:       nonEmpty(p.User),
-			State:      p.State,
-			Threads:    p.Threads,
-			Nice:       p.Nice,
-			Start:      p.Start,
-			CPUPercent: round1(p.CPUPercent),
-			RSS:        p.RSS,
-			MemPercent: round1(p.MemPercent),
-			Unit:       nonEmpty(p.Unit),
-			Container:  nonEmpty(p.Container),
+			PID:           p.PID,
+			PPID:          p.PPID,
+			Name:          p.Name,
+			Cmdline:       p.Cmdline,
+			UID:           p.UID,
+			User:          nonEmpty(p.User),
+			State:         p.State,
+			Threads:       p.Threads,
+			Nice:          p.Nice,
+			Start:         p.Start,
+			CPUPercent:    round1(p.CPUPercent),
+			RSS:           p.RSS,
+			MemPercent:    round1(p.MemPercent),
+			Unit:          nonEmpty(p.Unit),
+			Container:     nonEmpty(p.Container),
+			ContainerName: nonEmpty(names[p.Container]),
 		}
 	}
 	writeJSON(w, http.StatusOK, ans)

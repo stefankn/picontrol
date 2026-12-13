@@ -18,7 +18,7 @@
   } as const;
 
   function matches(c: Connection, q: string): boolean {
-    return [c.remote, String(c.port), c.direction, c.unit ?? '', c.container ?? '', c.user ?? String(c.uid), ...c.processes].some((s) =>
+    return [c.remote, String(c.port), c.direction, c.unit ?? '', c.container ?? '', c.container_name ?? '', c.user ?? String(c.uid), ...c.processes].some((s) =>
       s.toLowerCase().includes(q),
     );
   }
@@ -99,7 +99,7 @@
                 <span class="font-medium tabular-nums">{c.port}</span>
               </td>
               <td class="max-w-0 align-top">
-                <OwnerCell unit={c.unit} container={c.container} processes={c.processes} match={c.match} />
+                <OwnerCell unit={c.unit} container={c.container} containerName={c.container_name} processes={c.processes} match={c.match} />
                 <div class="text-xs opacity-60 sm:hidden mt-0.5">{c.user ?? `UID ${c.uid}`}</div>
               </td>
               <td class="text-right align-top whitespace-nowrap tabular-nums">

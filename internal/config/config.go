@@ -159,8 +159,9 @@ var (
 	// OLEDPlaceholders may appear in braces in a text element. "disk" may
 	// take a disk's name, {disk:sda}, and "net_rx" and "net_tx" an
 	// interface's, {net_rx:wg0}; "var" must take a variable's name,
-	// {var:artist}.
-	OLEDPlaceholders = []string{"cpu", "temp", "mem", "mem_used", "fan_rpm", "ip", "hostname", "uptime", "time", "date", "disk", "net_rx", "net_tx", "var"}
+	// {var:artist}. "containers" is the running and all Docker containers,
+	// "2/3", and "containers_unhealthy" those failing their health check.
+	OLEDPlaceholders = []string{"cpu", "temp", "mem", "mem_used", "fan_rpm", "ip", "hostname", "uptime", "time", "date", "disk", "net_rx", "net_tx", "containers", "containers_unhealthy", "var"}
 	// OLEDBarValues are what a bar can show, besides "disk:<name>".
 	OLEDBarValues  = []string{"cpu", "mem", "disk"}
 	ButtonGestures = []string{"click", "double_click", "long_press", "long_press_released"}

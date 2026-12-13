@@ -43,6 +43,7 @@ func sample() Snapshot {
 			{Interface: "wlan0", Kind: stats.KindWiFi, Physical: true, RxBps: 0, TxBps: 2400},
 			{Interface: "wg0", Kind: stats.KindVPN, RxBps: 96e3, TxBps: 240e3},
 		},
+		Containers: &stats.ContainerCounts{Running: 2, Total: 3, Unhealthy: 1},
 	}
 }
 

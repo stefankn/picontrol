@@ -107,5 +107,6 @@ func exampleSnapshot(now time.Time) oled.Snapshot {
 			{Interface: "wlan0", Kind: stats.KindWiFi, Physical: true, RxBps: 0, TxBps: 0},
 			{Interface: "wg0", Kind: stats.KindVPN, RxBps: 96e3, TxBps: 240e3},
 		},
+		Containers: &stats.ContainerCounts{Running: 4, Total: 5},
 	}
 }

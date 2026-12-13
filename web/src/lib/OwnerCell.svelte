@@ -6,9 +6,10 @@
   let {
     unit,
     container,
+    containerName = null,
     processes,
     match,
-  }: { unit: string | null; container: string | null; processes: string[]; match: string } = $props();
+  }: { unit: string | null; container: string | null; containerName?: string | null; processes: string[]; match: string } = $props();
 
   const matchText = {
     likely: 'Inferred: the kernel only tells the owner of UDP sockets, so this is the TCP service on the same port or the only service of this user.',
@@ -18,11 +19,11 @@
 
 <div class="flex items-center gap-2 min-w-0">
   {#if container}
-    <a href="#/processes/{encodeURIComponent(container)}" class="badge badge-soft badge-info badge-sm gap-1" title="Container {container}: show its processes">
-      <Container class="size-3" />{container.slice(0, 7)}
+    <a href="#/processes/search/{encodeURIComponent(container)}" class="badge badge-soft badge-info badge-sm gap-1 max-w-48" title="Container {containerName ?? container}: show its processes">
+      <Container class="size-3 shrink-0" /><span class="truncate">{containerName ?? container.slice(0, 7)}</span>
     </a>
   {:else if unit}
-    <a href="#/processes/{encodeURIComponent(unit)}" class="badge badge-soft badge-sm max-w-48" title="{unit}: show its processes">
+    <a href="#/processes/search/{encodeURIComponent(unit)}" class="badge badge-soft badge-sm max-w-48" title="{unit}: show its processes">
       <span class="truncate">{unit.replace(/\.service$/, '')}</span>
     </a>
   {:else if !processes.length}

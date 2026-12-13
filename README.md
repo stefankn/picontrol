@@ -28,7 +28,7 @@ This is an unofficial project. It isn't affiliated with or endorsed by SunFounde
 - **Least privilege.** It runs as its own user, not as root. Only the thermal trip point files are made writable for it.
 - **Web UI** with these screens:
   - **Status:** temperatures, fan speeds, CPU, memory, disk, IP addresses and network traffic.
-  - **Processes:** the running processes with their CPU and memory use, systemd unit or container, searchable and sortable.
+  - **Processes:** the running processes with their CPU and memory use, systemd unit or container, searchable and sortable; and, if you allow it, the Docker containers with their state, health, CPU, memory, network and disk use (see [Docker containers](#docker-containers)).
   - **Network:** the ports the Pi listens on, with the systemd unit or container behind each one; the open TCP connections, incoming and outgoing, with their traffic; the interfaces with their state, speed, addresses and live traffic, a chart of the last hour's traffic, the gateway and DNS servers.
   - **Fan:** curve editor and case fan mode.
   - **LEDs:** colour, effect, speed and brightness.
@@ -85,6 +85,17 @@ sudo picontrol update       # install it
 `picontrol update` looks up the latest release on GitHub, downloads it with its `SHA256SUMS`, checks the checksum and runs the release's own `install.sh`, so a new unit file or polkit rule comes along too. It keeps the config. The binary it replaces stays in `/usr/local/bin/picontrol.previous`; if `install.sh` fails, for example because picontrol doesn't stay up, it puts that binary back and restarts it. To install a particular release, also to go back to an earlier one: `sudo picontrol update -version v0.3.0`.
 
 **Uninstall:** `sudo ./uninstall.sh`. It stops picontrol, puts the kernel's fan trip points back and removes what `install.sh` installed. It keeps the config, the state, the user and the `config.txt` lines, and prints how to remove them. To bring the SunFounder service back, run `sudo systemctl enable --now pironman5`.
+
+## Docker containers
+
+picontrol shows Docker containers only if you allow it to ask Docker. Add the `picontrol` user to the `docker` group and restart picontrol:
+
+```sh
+sudo usermod -aG docker picontrol
+sudo systemctl restart picontrol
+```
+
+The Processes screen then has a Containers tab, the process, port and connection badges show the containers' names, and custom OLED pages can show `{containers}`. **Membership of `docker` is the same as root access:** anyone who can talk to Docker can take over the Pi through it. picontrol only reads from Docker, but a flaw in picontrol could be used through it, and the web UI has no login. To take the access away again: `sudo gpasswd -d picontrol docker`, then restart picontrol. `install.sh` never adds the group, and leaves it alone when it is there.
 
 ## Look at the hardware
 
@@ -176,11 +187,12 @@ picontrol serves its API on `server.listen` (default `:8081`). There is no login
 
 | Route | Does |
 |---|---|
-| `GET /api/info` | version, HAT part number, and the values the config allows |
+| `GET /api/info` | version, HAT part number, the values the config allows, and picontrol's access to Docker |
 | `GET /api/config` | the config |
 | `PATCH /api/config` | change it with a JSON merge patch; `null` restores a default. Invalid values give 400 with `{"errors": [{"path", "message"}]}` |
 | `GET /api/status` | temperature, CPU fan, case fans, CPU, memory, disks, IPs, network traffic per interface |
 | `GET /api/processes` | the running processes with their CPU and memory use, busiest first |
+| `GET /api/containers` | the Docker containers with their state and figures, once picontrol may ask Docker (see [Docker containers](#docker-containers)) |
 | `GET /api/network` | the network interfaces with their addresses and traffic, the default gateways and the DNS servers |
 | `GET /api/ports` | the listening TCP and UDP ports with their systemd unit or container |
 | `GET /api/connections` | the open TCP connections with their direction, owner and traffic |
@@ -228,7 +240,7 @@ curl -X PATCH -H 'Content-Type: application/json' http://pi.local:8081/api/confi
 | `line` | from `x`, `y` to `x2`, `y2` |
 | `rect` | `x`, `y`, `w`, `h`, `fill` |
 
-Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}`, `{disk:<name>}`, such as `{disk:sda}`, `{net_rx}` and `{net_tx}` (what the Pi receives and sends, such as `12.3 Mb/s`; `{net_rx:wg0}` for one interface), and `{var:<name>}`, a variable set through the API (see below). A value that isn't known or set shows `--`; `{{` and `}}` are braces. The font has arrows, so `↓{net_rx} ↑{net_tx}` fits on one line at size 14. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
+Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}`, `{disk:<name>}`, such as `{disk:sda}`, `{net_rx}` and `{net_tx}` (what the Pi receives and sends, such as `12.3 Mb/s`; `{net_rx:wg0}` for one interface), `{containers}` (running and all Docker containers, such as `4/5`) and `{containers_unhealthy}`, and `{var:<name>}`, a variable set through the API (see below). A value that isn't known or set shows `--`; `{{` and `}}` are braces. The font has arrows, so `↓{net_rx} ↑{net_tx}` fits on one line at size 14. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
 
 Text that is wider than its box is cut off, unless `overflow` says otherwise. The box runs from `x` to the right edge for left-aligned text (from the left edge to `x` for `right`, both sides of `x` for `center`); `w` makes it `x` to `x+w`, with `align` inside it, so text can sit beside an icon without running over it. With `"overflow": "scroll"`, text that doesn't fit pauses for 2 s, then runs left and comes round again, like a car radio's display; it starts over when the text changes, and the display redraws 10 times a second while it moves. With `"overflow": "shrink"`, it is drawn in smaller type, down to 10 px.
 

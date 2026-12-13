@@ -89,7 +89,7 @@
   }
 
   function matches(p: Port, q: string): boolean {
-    return [String(p.port), p.protocol, p.unit ?? '', p.container ?? '', p.user ?? String(p.uid), ...p.processes, ...p.addresses].some((s) =>
+    return [String(p.port), p.protocol, p.unit ?? '', p.container ?? '', p.container_name ?? '', p.user ?? String(p.uid), ...p.processes, ...p.addresses].some((s) =>
       s.toLowerCase().includes(q),
     );
   }
@@ -205,7 +205,7 @@
                     <span class="badge badge-ghost badge-sm uppercase">{p.protocol}</span>
                   </td>
                   <td class="max-w-0 align-top">
-                    <OwnerCell unit={p.unit} container={p.container} processes={p.processes} match={p.match} />
+                    <OwnerCell unit={p.unit} container={p.container} containerName={p.container_name} processes={p.processes} match={p.match} />
                     <div class="text-xs opacity-60 sm:hidden mt-0.5">{p.user ?? `UID ${p.uid}`}</div>
                   </td>
                   <td class="align-top whitespace-nowrap">

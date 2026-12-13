@@ -140,7 +140,13 @@ func run(configPath, stateDir string) error {
 	caseFans := control.NewCaseFans(step, h.HasFanLED())
 	wg.Go(func() { caseFans.Run(ctx, store) })
 	wg.Go(func() { control.NewLEDs().Run(ctx, store) })
-	display := control.NewOLED(control.NewSampler("/", fan).Sample)
+	// Docker is asked only with the user's consent: picontrol in the
+	// docker group (README, "Docker containers").
+	docker := stats.NewDocker(stats.DockerSocket)
+	slog.Info("docker", "access", docker.Access())
+	sampler := control.NewSampler("/", fan)
+	sampler.Docker = docker
+	display := control.NewOLED(sampler.Sample)
 	// Variables that scripts set through the API, for custom pages.
 	display.Vars = oled.NewVars()
 	wg.Go(func() { display.Run(ctx, store) })
@@ -154,6 +160,7 @@ func run(configPath, stateDir string) error {
 	go checker.Run(ctx, config.Watch(ctx, store, func(c config.Config) bool { return c.Updates.Check }))
 
 	srv := newServer(store, h, fan, caseFans, power, func() { restart(errRestart) })
+	srv.Docker, srv.Containers = docker, stats.NewContainers("/", docker).List
 	srv.Update = checker.State
 	srv.Vars, srv.Wake = display.Vars, display.Wake
 	srv.CheckUpdate = checker.Check

@@ -1,4 +1,4 @@
-import type { Config, ConnectionList, FieldError, History, Info, OLEDRenderAnswer, OLEDRenderRequest, OLEDVars, Patch, NetworkInfo, PortList, ProcessList, UpdateState } from './types';
+import type { Config, ConnectionList, ContainerList, FieldError, History, Info, OLEDRenderAnswer, OLEDRenderRequest, OLEDVars, Patch, NetworkInfo, PortList, ProcessList, UpdateState } from './types';
 
 /** An error answer from the API. fields lists invalid config values. */
 export class APIError extends Error {
@@ -41,6 +41,7 @@ export const checkUpdate = () => call<UpdateState>('POST', 'update/check');
 export const getHistory = (from?: number) => call<History>('GET', 'history' + (from === undefined ? '' : `?from=${from}`));
 /** The running processes, busiest first. */
 export const getProcesses = () => call<ProcessList>('GET', 'processes');
+export const getContainers = () => call<ContainerList>('GET', 'containers');
 /** The ports the Pi listens on, with their owners. */
 export const getPorts = () => call<PortList>('GET', 'ports');
 export const getConnections = () => call<ConnectionList>('GET', 'connections');

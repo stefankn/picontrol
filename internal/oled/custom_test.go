@@ -110,6 +110,7 @@ func TestPlaceholderValues(t *testing.T) {
 		"date": "2026-12-12", "disk": "41.0/238.0 GB", "var": "Daft Punk",
 		// eth0 and wlan0 together, without wg0.
 		"net_rx": "12.3 Mb/s", "net_tx": "852 kb/s",
+		"containers": "2/3", "containers_unhealthy": "1",
 	}
 	for _, name := range config.OLEDPlaceholders {
 		p := config.TextPart{Name: name}

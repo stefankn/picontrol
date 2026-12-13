@@ -147,6 +147,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/containers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Docker containers
+         * @description The Docker containers, running or not, the running first and the busiest first among them. picontrol asks the Docker Engine over its socket, which it may only when its user is in the `docker` group (`sudo usermod -aG docker picontrol`, then a restart of picontrol). That gives picontrol root-level access through Docker, though it only ever reads. `access` says why the list is empty. The figures of running containers come from their cgroups and /proc, measured as for /api/processes. A list less than a second old is sent again.
+         */
+        get: operations["getContainers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ports": {
         parameters: {
             query?: never;
@@ -370,7 +390,20 @@ export interface components {
              */
             fan_hyst_c: number[];
             allowed: components["schemas"]["Allowed"];
+            docker: components["schemas"]["DockerAccess"];
         };
+        /**
+         * @description picontrol's access to the Docker Engine, checked at most once a
+         *     minute:
+         *
+         *     - `absent`: there is no Docker socket.
+         *     - `denied`: the socket is there, but picontrol's user isn't in the
+         *       `docker` group.
+         *     - `ok`: the Engine answers.
+         *     - `error`: anything else, such as a socket nobody listens on.
+         * @enum {string}
+         */
+        DockerAccess: "absent" | "denied" | "ok" | "error";
         UpdateState: {
             /**
              * @description The running version.
@@ -402,7 +435,7 @@ export interface components {
             /** @description The element types of custom pages. */
             oled_element_types: string[];
             oled_icons: string[];
-            /** @description Placeholder names for text; disk takes an optional disk name, net_rx and net_tx an optional interface name, and var a variable's name. */
+            /** @description Placeholder names for text; disk takes an optional disk name, net_rx and net_tx an optional interface name, and var a variable's name. containers is the running and all Docker containers, such as 2/3, and containers_unhealthy those failing their health check; both show -- when picontrol may not ask Docker. */
             oled_placeholders: string[];
             oled_text_aligns: string[];
             oled_text_overflows: string[];
@@ -738,6 +771,122 @@ export interface components {
              * @example 0123456789ab
              */
             container: string | null;
+            /**
+             * @description The container's name, when picontrol may ask Docker.
+             * @example mariadb
+             */
+            container_name: string | null;
+        };
+        ContainerList: {
+            /** Format: date-time */
+            time: string;
+            access: components["schemas"]["DockerAccess"];
+            /** @description Empty unless access is ok. */
+            containers: components["schemas"]["Container"][];
+        };
+        /** @description A Docker container. */
+        Container: {
+            /** @description The full ID; processes */
+            id: string;
+            /** @example mariadb */
+            name: string;
+            /** @example mariadb:11 */
+            image: string;
+            /**
+             * @description The Docker Compose project, from the label com.docker.compose.project.
+             * @example booklore
+             */
+            project: string | null;
+            /**
+             * @description The Docker Compose service.
+             * @example mariadb
+             */
+            service: string | null;
+            /**
+             * @description created, running, paused, restarting, removing, exited or dead.
+             * @example running
+             */
+            state: string;
+            /**
+             * @description starting, healthy or unhealthy; null without a health check.
+             * @example healthy
+             */
+            health: string | null;
+            /** @description The last exit code; 0 while it runs. */
+            exit_code: number;
+            /** @description How often Docker restarted it after it stopped. */
+            restart_count: number;
+            /**
+             * @description no, always, unless-stopped or on-failure.
+             * @example unless-stopped
+             */
+            restart_policy: string;
+            /** Format: date-time */
+            created: string;
+            /**
+             * Format: date-time
+             * @description The last start; null if it never started.
+             */
+            started: string | null;
+            /**
+             * Format: date-time
+             * @description The last stop; null if it never stopped.
+             */
+            finished: string | null;
+            /**
+             * @description bridge, host, none, a network's name, or container:<id>.
+             * @example booklore_default
+             */
+            network_mode: string;
+            /** @description The ports it exposes, published on the Pi or not; a port published on all IPv4 and IPv6 addresses once. */
+            ports: {
+                /** @example tcp */
+                protocol: string;
+                /** @description The port in the container. */
+                private: number;
+                /** @description The port on the Pi; null when it isn't published. */
+                public: number | null;
+                /**
+                 * @description The Pi's address it is published on; 0.0.0.0 or :: for all.
+                 * @example 0.0.0.0
+                 */
+                ip: string | null;
+            }[];
+            networks: {
+                /** @example booklore_default */
+                name: string;
+                /** @example 172.18.0.3 */
+                ipv4: string | null;
+                ipv6: string | null;
+            }[];
+            /** @description The figures of a running container; null for the others. */
+            stats: null | components["schemas"]["ContainerStats"];
+        };
+        /** @description A running container's figures, from its cgroup and its main process's /proc entry. Each is null when it can't be read; the rates also in the first list after the container started. */
+        ContainerStats: {
+            /** @description Its share of all CPU cores */
+            cpu_percent: number | null;
+            /** @description In bytes: the cgroup's memory.current, or, when the kernel runs without the memory controller as Raspberry Pi OS does, the resident memory of its processes added up. */
+            memory: number | null;
+            /** @description memory as a share of the RAM. */
+            mem_percent: number | null;
+            /** @description The cgroup's memory.max; null without a limit or without the memory controller. */
+            memory_limit: number | null;
+            /** @description Its processes and threads. */
+            pids: number | null;
+            /** @description Read from disks since it started. */
+            read_bytes: number | null;
+            /** @description Written to disks since it started. */
+            write_bytes: number | null;
+            read_bytes_per_s: number | null;
+            write_bytes_per_s: number | null;
+            /** @description Received by its own network since it started; null with the host's network or another container's. */
+            rx_bytes: number | null;
+            tx_bytes: number | null;
+            /** @description Received */
+            rx_bps: number | null;
+            /** @description Sent */
+            tx_bps: number | null;
         };
         NetworkInfo: {
             /** Format: date-time */
@@ -846,7 +995,13 @@ export interface components {
             user: string | null;
             /** @example ssh.service */
             unit: string | null;
+            /** @description As in Port. */
             container: string | null;
+            /**
+             * @description The container's name, when picontrol may ask Docker.
+             * @example mariadb
+             */
+            container_name: string | null;
             /** @description As in Port. */
             processes: string[];
             /**
@@ -892,8 +1047,13 @@ export interface components {
              * @example ssh.service
              */
             unit: string | null;
-            /** @description The first 12 hex digits of its Docker or Podman container's ID. */
+            /** @description The first 12 hex digits of its Docker or Podman container's ID. A port that docker-proxy listens on in docker.service is given to the container that publishes it, when picontrol may ask Docker. */
             container: string | null;
+            /**
+             * @description The container's name, when picontrol may ask Docker.
+             * @example mariadb
+             */
+            container_name: string | null;
             /**
              * @description The names of the unit's or container's processes, of the socket's owner when it has some there; at most 8. Empty when the owner is unknown.
              * @example [
@@ -1231,6 +1391,36 @@ export interface operations {
             };
             421: components["responses"]["MisdirectedRequest"];
             /** @description /proc couldn't be read. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getContainers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The containers, or the reason there are none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContainerList"];
+                };
+            };
+            421: components["responses"]["MisdirectedRequest"];
+            /** @description The Docker Engine failed to answer. */
             500: {
                 headers: {
                     [name: string]: unknown;

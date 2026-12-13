@@ -148,6 +148,25 @@
         <dt class="opacity-70">HAT</dt><dd class="font-mono">{info.hat || 'not found'}</dd>
         <dt class="opacity-70">Fan LED</dt><dd>{yesNo(info.fan_led)}</dd>
         <dt class="opacity-70">Vibration switch</dt><dd>{yesNo(info.vibration_switch)}</dd>
+        {#if info.docker !== 'absent'}
+          <dt class="opacity-70">Docker</dt>
+          <dd>
+            {#if info.docker === 'ok'}
+              Containers are shown <a class="link" href="#/processes/containers">on the Processes screen</a>.
+            {:else if info.docker === 'denied'}
+              Installed. To show the containers, run
+              <code class="font-mono text-xs">sudo usermod -aG docker picontrol</code>
+              and restart picontrol from the power menu.
+              <p class="text-xs opacity-70">
+                This gives picontrol root-level access through Docker, though it only reads. Undo it with
+                <code class="font-mono">sudo gpasswd -d picontrol docker</code> and a restart.
+                <a class="link" href="https://github.com/stefankn/picontrol#docker-containers" target="_blank" rel="noopener noreferrer">More</a>
+              </p>
+            {:else}
+              Docker doesn't answer. Is it running?
+            {/if}
+          </dd>
+        {/if}
         <dt class="opacity-70">Project</dt>
         <dd>
           <a class="link link-primary" href="https://github.com/stefankn/picontrol" target="_blank" rel="noopener noreferrer">

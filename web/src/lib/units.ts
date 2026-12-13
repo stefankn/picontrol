@@ -55,3 +55,12 @@ export function niceMax(top: number, floor: number): number {
 export function percent(p: number | null | undefined): string {
   return p == null ? '–' : `${p.toFixed(0)} %`;
 }
+
+/** How long ago an ISO time was, such as "3 d 4 h" or "12 min". */
+export function age(iso: string): string {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return `${Math.floor(s)} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+  return `${Math.floor(s / 86400)} d ${Math.floor((s % 86400) / 3600)} h`;
+}

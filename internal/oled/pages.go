@@ -28,6 +28,9 @@ type Snapshot struct {
 	// Net is the traffic of the Pi's own interfaces and WireGuard; nil when
 	// unknown.
 	Net []stats.Rate
+	// Containers counts the Docker containers; nil when picontrol may not
+	// ask Docker.
+	Containers *stats.ContainerCounts
 }
 
 // Unknown returns a Snapshot with every figure missing.

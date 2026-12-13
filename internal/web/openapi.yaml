@@ -235,6 +235,32 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/containers:
+    get:
+      tags: [status]
+      operationId: getContainers
+      summary: The Docker containers
+      description: >
+        The Docker containers, running or not, the running first and the
+        busiest first among them. picontrol asks the Docker Engine over its
+        socket, which it may only when its user is in the `docker` group
+        (`sudo usermod -aG docker picontrol`, then a restart of picontrol).
+        That gives picontrol root-level access through Docker, though it
+        only ever reads. `access` says why the list is empty. The figures
+        of running containers come from their cgroups and /proc, measured
+        as for /api/processes. A list less than a second old is sent again.
+      responses:
+        "200":
+          description: The containers, or the reason there are none.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContainerList" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+        "500":
+          description: The Docker Engine failed to answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/ports:
     get:
       tags: [status]
@@ -558,7 +584,7 @@ components:
 
     Info:
       type: object
-      required: [version, hat, fan_led, vibration_switch, fan_hyst_c, allowed]
+      required: [version, hat, fan_led, vibration_switch, fan_hyst_c, allowed, docker]
       properties:
         version: { type: string, examples: [v0.1.0] }
         hat:
@@ -581,6 +607,19 @@ components:
             be read or there aren't four.
           examples: [[5, 5, 5, 5]]
         allowed: { $ref: "#/components/schemas/Allowed" }
+        docker: { $ref: "#/components/schemas/DockerAccess" }
+    DockerAccess:
+      type: string
+      enum: [absent, denied, ok, error]
+      description: |
+        picontrol's access to the Docker Engine, checked at most once a
+        minute:
+
+        - `absent`: there is no Docker socket.
+        - `denied`: the socket is there, but picontrol's user isn't in the
+          `docker` group.
+        - `ok`: the Engine answers.
+        - `error`: anything else, such as a socket nobody listens on.
     UpdateState:
       type: object
       required: [current, checked, available]
@@ -626,7 +665,7 @@ components:
         oled_element_types: { type: array, items: { type: string }, description: The element types of custom pages. }
         oled_icons: { type: array, items: { type: string } }
         oled_placeholders:
-          description: Placeholder names for text; disk takes an optional disk name, net_rx and net_tx an optional interface name, and var a variable's name.
+          description: Placeholder names for text; disk takes an optional disk name, net_rx and net_tx an optional interface name, and var a variable's name. containers is the running and all Docker containers, such as 2/3, and containers_unhealthy those failing their health check; both show -- when picontrol may not ask Docker.
           type: array
           items: { type: string }
         oled_text_aligns: { type: array, items: { type: string } }
@@ -1036,7 +1075,7 @@ components:
     Process:
       description: One process.
       type: object
-      required: [pid, ppid, name, cmdline, uid, user, state, threads, nice, start, cpu_percent, rss, mem_percent, unit, container]
+      required: [pid, ppid, name, cmdline, uid, user, state, threads, nice, start, cpu_percent, rss, mem_percent, unit, container, container_name]
       properties:
         pid: { type: integer }
         ppid: { type: integer, description: The parent's PID. }
@@ -1068,6 +1107,91 @@ components:
         mem_percent: { type: number, minimum: 0, description: rss as a share of the RAM. }
         unit: { type: [string, "null"], description: "The systemd unit it runs in, such as mariadb.service.", examples: [mariadb.service] }
         container: { type: [string, "null"], description: "The first 12 hex digits of its Docker or Podman container's ID.", examples: [0123456789ab] }
+        container_name: { type: [string, "null"], description: "The container's name, when picontrol may ask Docker.", examples: [mariadb] }
+    ContainerList:
+      type: object
+      required: [time, access, containers]
+      properties:
+        time: { type: string, format: date-time }
+        access: { $ref: "#/components/schemas/DockerAccess" }
+        containers: { type: array, items: { $ref: "#/components/schemas/Container" }, description: Empty unless access is ok. }
+    Container:
+      description: A Docker container.
+      type: object
+      required: [id, name, image, project, service, state, health, exit_code, restart_count, restart_policy, created, started, finished, network_mode, ports, networks, stats]
+      properties:
+        id: { type: string, description: The full ID; processes, ports and connections give its first 12 hex digits. }
+        name: { type: string, examples: [mariadb] }
+        image: { type: string, examples: ["mariadb:11"] }
+        project: { type: [string, "null"], description: "The Docker Compose project, from the label com.docker.compose.project.", examples: [booklore] }
+        service: { type: [string, "null"], description: "The Docker Compose service.", examples: [mariadb] }
+        state:
+          type: string
+          description: created, running, paused, restarting, removing, exited or dead.
+          examples: [running]
+        health:
+          type: [string, "null"]
+          description: starting, healthy or unhealthy; null without a health check.
+          examples: [healthy]
+        exit_code: { type: integer, description: The last exit code; 0 while it runs. }
+        restart_count: { type: integer, minimum: 0, description: How often Docker restarted it after it stopped. }
+        restart_policy: { type: string, description: "no, always, unless-stopped or on-failure.", examples: [unless-stopped] }
+        created: { type: string, format: date-time }
+        started: { type: [string, "null"], format: date-time, description: The last start; null if it never started. }
+        finished: { type: [string, "null"], format: date-time, description: The last stop; null if it never stopped. }
+        network_mode: { type: string, description: "bridge, host, none, a network's name, or container:<id>.", examples: [booklore_default] }
+        ports:
+          type: array
+          description: The ports it exposes, published on the Pi or not; a port published on all IPv4 and IPv6 addresses once.
+          items:
+            type: object
+            required: [protocol, private, public, ip]
+            properties:
+              protocol: { type: string, examples: [tcp] }
+              private: { type: integer, minimum: 0, maximum: 65535, description: The port in the container. }
+              public: { type: [integer, "null"], minimum: 0, maximum: 65535, description: The port on the Pi; null when it isn't published. }
+              ip: { type: [string, "null"], description: "The Pi's address it is published on; 0.0.0.0 or :: for all.", examples: ["0.0.0.0"] }
+        networks:
+          type: array
+          items:
+            type: object
+            required: [name, ipv4, ipv6]
+            properties:
+              name: { type: string, examples: [booklore_default] }
+              ipv4: { type: [string, "null"], examples: [172.18.0.3] }
+              ipv6: { type: [string, "null"] }
+        stats:
+          description: The figures of a running container; null for the others.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/ContainerStats"
+    ContainerStats:
+      description: >
+        A running container's figures, from its cgroup and its main
+        process's /proc entry. Each is null when it can't be read; the rates
+        also in the first list after the container started.
+      type: object
+      required: [cpu_percent, memory, mem_percent, memory_limit, pids, read_bytes, write_bytes, read_bytes_per_s, write_bytes_per_s, rx_bytes, tx_bytes, rx_bps, tx_bps]
+      properties:
+        cpu_percent: { type: [number, "null"], minimum: 0, maximum: 100, description: Its share of all CPU cores, as a process's cpu_percent. }
+        memory:
+          type: [integer, "null"]
+          minimum: 0
+          description: >
+            In bytes: the cgroup's memory.current, or, when the kernel runs
+            without the memory controller as Raspberry Pi OS does, the
+            resident memory of its processes added up.
+        mem_percent: { type: [number, "null"], minimum: 0, description: memory as a share of the RAM. }
+        memory_limit: { type: [integer, "null"], minimum: 0, description: "The cgroup's memory.max; null without a limit or without the memory controller." }
+        pids: { type: [integer, "null"], minimum: 0, description: Its processes and threads. }
+        read_bytes: { type: [integer, "null"], minimum: 0, description: Read from disks since it started. }
+        write_bytes: { type: [integer, "null"], minimum: 0, description: Written to disks since it started. }
+        read_bytes_per_s: { type: [number, "null"], minimum: 0 }
+        write_bytes_per_s: { type: [number, "null"], minimum: 0 }
+        rx_bytes: { type: [integer, "null"], minimum: 0, description: "Received by its own network since it started; null with the host's network or another container's." }
+        tx_bytes: { type: [integer, "null"], minimum: 0 }
+        rx_bps: { type: [number, "null"], minimum: 0, description: Received, in bits per second. }
+        tx_bps: { type: [number, "null"], minimum: 0, description: Sent, in bits per second. }
     NetworkInfo:
       type: object
       required: [time, interfaces, gateways, dns]
@@ -1145,7 +1269,7 @@ components:
     Connection:
       description: TCP connections with the same direction, other end, port and owner.
       type: object
-      required: [direction, remote, port, count, uid, user, unit, container, processes, match, rx_bytes, tx_bytes, rx_bps, tx_bps]
+      required: [direction, remote, port, count, uid, user, unit, container, container_name, processes, match, rx_bytes, tx_bytes, rx_bps, tx_bps]
       properties:
         direction:
           type: string
@@ -1164,7 +1288,8 @@ components:
         uid: { type: integer, description: "The owner of the Pi's end." }
         user: { type: [string, "null"] }
         unit: { type: [string, "null"], examples: [ssh.service] }
-        container: { type: [string, "null"] }
+        container: { type: [string, "null"], description: As in Port. }
+        container_name: { type: [string, "null"], description: "The container's name, when picontrol may ask Docker.", examples: [mariadb] }
         processes: { type: array, items: { type: string }, description: As in Port. }
         match: { type: string, enum: [exact, likely, none], description: As in Port. }
         rx_bytes: { type: [integer, "null"], minimum: 0, description: "Received since the connections started; null when the kernel can't be asked." }
@@ -1180,7 +1305,7 @@ components:
     Port:
       description: A port the Pi listens on, with its owner.
       type: object
-      required: [protocol, port, addresses, dual_stack, uid, user, unit, container, processes, match]
+      required: [protocol, port, addresses, dual_stack, uid, user, unit, container, container_name, processes, match]
       properties:
         protocol: { type: string, enum: [tcp, udp] }
         port: { type: integer, minimum: 0, maximum: 65535 }
@@ -1200,7 +1325,14 @@ components:
         uid: { type: integer, description: "The socket's owner." }
         user: { type: [string, "null"], description: The owner's name; null when the Pi has none for the UID. }
         unit: { type: [string, "null"], description: The systemd unit it belongs to, examples: [ssh.service] }
-        container: { type: [string, "null"], description: "The first 12 hex digits of its Docker or Podman container's ID." }
+        container:
+          type: [string, "null"]
+          description: >
+            The first 12 hex digits of its Docker or Podman container's ID.
+            A port that docker-proxy listens on in docker.service is given
+            to the container that publishes it, when picontrol may ask
+            Docker.
+        container_name: { type: [string, "null"], description: "The container's name, when picontrol may ask Docker.", examples: [mariadb] }
         processes:
           type: array
           items: { type: string }

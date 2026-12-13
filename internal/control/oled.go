@@ -369,7 +369,8 @@ func (r *oledRunner) close() {
 }
 
 // Sampler collects the OLED's figures. CPU use and network traffic are
-// measured between samples; IPs and disks are read at most every 5 s.
+// measured between samples; IPs, disks and containers are read at most
+// every 5 s.
 type Sampler struct {
 	root string
 	cpu  *stats.CPU
@@ -385,6 +386,11 @@ type Sampler struct {
 
 	// traffic measures between this Sampler's own samples.
 	traffic *stats.Traffic
+
+	// Docker counts the containers, with the IPs and disks; nil leaves
+	// them unknown.
+	Docker     *stats.Docker
+	containers *stats.ContainerCounts
 }
 
 // NewSampler reads from root ("/" outside tests); fan may be nil.
@@ -422,8 +428,14 @@ func (s *Sampler) Sample() oled.Snapshot {
 		if disks, err := stats.Disks(s.root); err == nil {
 			s.disks = disks
 		}
+		s.containers = nil
+		if s.Docker != nil {
+			if c, ok := s.Docker.Counts(); ok {
+				s.containers = &c
+			}
+		}
 	}
-	snap.IPs, snap.Disks = s.ips, s.disks
+	snap.IPs, snap.Disks, snap.Containers = s.ips, s.disks, s.containers
 	snap.Net = s.traffic.Read(snap.Now)
 	return snap
 }

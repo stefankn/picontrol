@@ -63,7 +63,7 @@ const allowed = {
   // Copied from internal/config/config.go.
   oled_element_types: ['text', 'icon', 'bar', 'line', 'rect'],
   oled_icons: ['cpu', 'temp', 'ram', 'fan', 'lan', 'wifi', 'error', 'power', 'sd', 'nvme', 'usb', 'cpu_small', 'temp_small', 'ram_small'],
-  oled_placeholders: ['cpu', 'temp', 'mem', 'mem_used', 'fan_rpm', 'ip', 'hostname', 'uptime', 'time', 'date', 'disk', 'var'],
+  oled_placeholders: ['cpu', 'temp', 'mem', 'mem_used', 'fan_rpm', 'ip', 'hostname', 'uptime', 'time', 'date', 'disk', 'net_rx', 'net_tx', 'containers', 'containers_unhealthy', 'var'],
   oled_text_aligns: ['left', 'center', 'right'],
   oled_text_overflows: ['clip', 'scroll', 'shrink'],
   oled_bar_values: ['cpu', 'mem', 'disk'],
@@ -71,7 +71,9 @@ const allowed = {
   button_actions: ['none', 'oled_next', 'oled_prev', 'show_shutdown_screen', 'shutdown', 'reboot', 'leds_toggle', 'oled_toggle', 'leds_oled_toggle'],
 };
 
-const info = { version: 'mock', hat: '0306V10', fan_led: false, vibration_switch: false, fan_hyst_c: [5, 5, 5, 5], allowed };
+// MOCK_DOCKER=denied (or absent, error) shows the UI without access to Docker.
+const docker = process.env.MOCK_DOCKER ?? 'ok';
+const info = { version: 'mock', hat: '0306V10', fan_led: false, vibration_switch: false, fan_hyst_c: [5, 5, 5, 5], allowed, docker };
 const updateState = {
   current: 'mock',
   checked: true,
@@ -318,6 +320,7 @@ export function mockBackend(): Plugin {
     mem_percent: 0,
     unit: unit === 'docker' ? null : unit,
     container: unit === 'docker' ? '3f9a1c2b7d4e' : null,
+    container_name: unit === 'docker' && docker === 'ok' ? 'finch-radio' : null,
   }));
   for (const p of procs) if (['bash', 'sshd-session'].includes(p.name as string)) p.ppid = 701;
   procs.find((p) => p.name === 'bash')!.ppid = 733010;
@@ -373,6 +376,7 @@ export function mockBackend(): Plugin {
         user: users[c.uid] ?? null,
         unit: c.unit,
         container: null,
+        container_name: null,
         processes: c.processes,
         match: c.unit ? 'exact' : 'none',
         rx_bytes: Math.round(c.bytes[0]),
@@ -422,10 +426,81 @@ export function mockBackend(): Plugin {
     uid,
     user: users[uid] ?? null,
     unit,
-    container: port === 25521 ? '3f9a1c2b7d4e' : null,
+    container: port === 25521 ? '3f9a1c2b7d4e' : port === 6060 && docker === 'ok' ? 'c1a90ef004c4' : null,
+    container_name: docker !== 'ok' ? null : port === 25521 ? 'finch-radio' : port === 6060 ? 'booklore' : null,
     processes,
     match,
   }));
+
+  // GET /api/containers: the tested Pi's containers and a few more, with
+  // figures that wander.
+  const containers: Obj[] = [
+    {
+      id: '3f9a1c2b7d4e8a6f0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6', name: 'finch-radio', image: 'ghcr.io/example/finch-radio:2.4',
+      project: 'finch', service: 'radio', state: 'running', health: 'healthy', exit_code: 0, restart_count: 0, restart_policy: 'unless-stopped',
+      created: new Date(boot - 9 * 86400e3).toISOString(), started: new Date(boot + 30e3).toISOString(), finished: null,
+      network_mode: 'host', ports: [], networks: [],
+      base: { cpu: 1.6, mem: 230, pids: 41, rx: null, tx: null, read: 2e3, write: 40e3 },
+    },
+    {
+      id: 'c1a90ef004c461ee0c38bd4ff98f7ce52ed8c12ad6016ffddc5cbf99b2426d7a', name: 'booklore', image: 'booklore/booklore:latest',
+      project: 'booklore', service: 'booklore', state: 'running', health: null, exit_code: 0, restart_count: 0, restart_policy: 'unless-stopped',
+      created: new Date(boot - 2 * 86400e3).toISOString(), started: new Date(boot + 40e3).toISOString(), finished: null,
+      network_mode: 'booklore_default',
+      ports: [{ protocol: 'tcp', private: 6060, public: 6060, ip: '0.0.0.0' }],
+      networks: [{ name: 'booklore_default', ipv4: '172.18.0.3', ipv6: null }],
+      base: { cpu: 0.8, mem: 610, pids: 26, rx: 40e3, tx: 120e3, read: 1e3, write: 3e3 },
+    },
+    {
+      id: 'c01147f1685f9643a00bbc7b762087593275fe71d9926f7d2589d53756f27400', name: 'mariadb', image: 'mariadb:11',
+      project: 'booklore', service: 'mariadb', state: 'running', health: 'healthy', exit_code: 0, restart_count: 1, restart_policy: 'unless-stopped',
+      created: new Date(boot - 2 * 86400e3).toISOString(), started: new Date(boot + 35e3).toISOString(), finished: new Date(boot + 20e3).toISOString(),
+      network_mode: 'booklore_default',
+      ports: [{ protocol: 'tcp', private: 3306, public: null, ip: null }],
+      networks: [{ name: 'booklore_default', ipv4: '172.18.0.2', ipv6: null }],
+      base: { cpu: 0.4, mem: 180, pids: 9, rx: 30e3, tx: 25e3, read: 500, write: 12e3 },
+    },
+    {
+      id: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', name: 'backup', image: 'alpine:3.21',
+      project: null, service: null, state: 'exited', health: null, exit_code: 1, restart_count: 0, restart_policy: 'no',
+      created: new Date(boot - 5 * 86400e3).toISOString(), started: new Date(Date.now() - 8 * 3600e3).toISOString(),
+      finished: new Date(Date.now() - 8 * 3600e3 + 95e3).toISOString(), network_mode: 'bridge', ports: [],
+      networks: [{ name: 'bridge', ipv4: null, ipv6: null }], base: null,
+    },
+  ];
+  const totals = new Map<string, [number, number, number, number]>();
+  function containersAnswer(): Obj {
+    if (docker !== 'ok') return { time: new Date().toISOString(), access: docker, containers: [] };
+    const w = () => 0.4 + Math.random() * 1.2;
+    const list = containers.map(({ base, ...c }) => {
+      if (!base) return { ...c, stats: null };
+      const b = base as Obj;
+      const t = totals.get(c.id as string) ?? [3e9, 7e8, 2.1e8, 3.3e8];
+      const rate = { rx: b.rx == null ? null : (b.rx as number) * w(), tx: b.tx == null ? null : (b.tx as number) * w(), read: (b.read as number) * w(), write: (b.write as number) * w() };
+      const next: [number, number, number, number] = [t[0] + rate.read * 2, t[1] + rate.write * 2, t[2] + ((rate.rx ?? 0) * 2) / 8, t[3] + ((rate.tx ?? 0) * 2) / 8];
+      totals.set(c.id as string, next);
+      const mem = ((b.mem as number) + Math.random() * 10) * 2 ** 20;
+      return {
+        ...c,
+        stats: {
+          cpu_percent: Math.round((b.cpu as number) * w() * 10) / 10,
+          memory: Math.round(mem),
+          mem_percent: Math.round((mem / (8 * 2 ** 30)) * 1000) / 10,
+          memory_limit: null,
+          pids: b.pids,
+          read_bytes: Math.round(next[0]),
+          write_bytes: Math.round(next[1]),
+          read_bytes_per_s: Math.round(rate.read),
+          write_bytes_per_s: Math.round(rate.write),
+          rx_bytes: rate.rx == null ? null : Math.round(next[2]),
+          tx_bytes: rate.tx == null ? null : Math.round(next[3]),
+          rx_bps: rate.rx == null ? null : Math.round(rate.rx),
+          tx_bps: rate.tx == null ? null : Math.round(rate.tx),
+        },
+      };
+    });
+    return { time: new Date().toISOString(), access: docker, containers: list };
+  }
 
   // GET /api/network: the tested Pi's interfaces (ip -br addr), with Wi-Fi
   // connected for the signal, and traffic that grows on each call.
@@ -526,6 +601,7 @@ export function mockBackend(): Plugin {
         }
         if (req.method === 'GET' && path === '/status') return json(res, 200, latest);
         if (req.method === 'GET' && path === '/processes') return json(res, 200, processesAnswer());
+        if (req.method === 'GET' && path === '/containers') return json(res, 200, containersAnswer());
         if (req.method === 'GET' && path === '/network') return json(res, 200, networkAnswer());
         if (req.method === 'GET' && path === '/ports') return json(res, 200, { time: new Date().toISOString(), ports: portsList });
         if (req.method === 'GET' && path === '/connections') return json(res, 200, connectionsList());
