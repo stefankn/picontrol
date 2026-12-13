@@ -69,6 +69,22 @@
     return max;
   });
 
+  /** "a", "a and b", "a, b and c". */
+  const and = (list: string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
+
+  /** The note under the chart, naming only what this Pi has. */
+  const chartNote = $derived.by(() => {
+    if (!physical.length) return '';
+    const names = physical.map((i) => i.name);
+    const first = names.length === 1 ? `The traffic of ${names[0]}.` : `${and(names)} together.`;
+    const crossing: string[] = [];
+    if (net.interfaces.some((i) => i.kind === 'vpn')) crossing.push("WireGuard's");
+    if (veths.length) crossing.push("containers'");
+    else if (net.interfaces.some((i) => i.kind === 'bridge')) crossing.push("bridges'");
+    if (!crossing.length) return first;
+    return `${first} ${and(crossing)} traffic passes through ${names.length === 1 ? 'it' : 'them'}, so it's included.`;
+  });
+
   const v4 = (i: NetInterface) => i.addresses.filter((a) => !a.addr.includes(':'));
   const v6 = (i: NetInterface) => i.addresses.filter((a) => a.addr.includes(':'));
   const problems = (i: NetInterface) => i.rx.errors + i.tx.errors + i.rx.dropped + i.tx.dropped;
@@ -191,7 +207,7 @@
         { label: 'Sent', values: h.net_tx_bps, class: 'stroke-accent', format: bitrate },
       ]}
     />
-    <p class="text-xs opacity-60">Ethernet and Wi-Fi together. WireGuard's and containers' traffic passes through them, so it's included.</p>
+    {#if chartNote}<p class="text-xs opacity-60">{chartNote}</p>{/if}
   </div>
 </div>
 
