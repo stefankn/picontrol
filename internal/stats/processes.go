@@ -342,31 +342,41 @@ func readCmdline(path string) (cmdline, argv0 string) {
 // parseCgroup finds the systemd unit or the container in /proc/<pid>/cgroup,
 // from its cgroup v2 line ("0::/system.slice/mariadb.service").
 func parseCgroup(data []byte) (unit, container string) {
+	return unitOf(cgroupPath(data))
+}
+
+// cgroupPath returns the cgroup v2 path in /proc/<pid>/cgroup, such as
+// "/system.slice/mariadb.service", or "".
+func cgroupPath(data []byte) string {
 	for line := range strings.Lines(string(data)) {
-		p, ok := strings.CutPrefix(strings.TrimSpace(line), "0::")
-		if !ok {
-			continue
+		if p, ok := strings.CutPrefix(strings.TrimSpace(line), "0::"); ok {
+			return p
 		}
-		parts := strings.Split(p, "/")
-		for i, part := range parts {
-			id := ""
-			switch {
-			case strings.HasPrefix(part, "docker-") && strings.HasSuffix(part, ".scope"):
-				id = strings.TrimSuffix(strings.TrimPrefix(part, "docker-"), ".scope")
-			case strings.HasPrefix(part, "libpod-") && strings.HasSuffix(part, ".scope") && !strings.HasPrefix(part, "libpod-conmon-"):
-				id = strings.TrimSuffix(strings.TrimPrefix(part, "libpod-"), ".scope")
-			case part == "docker" && i+1 < len(parts):
-				id = parts[i+1]
-			case strings.HasSuffix(part, ".service"):
-				unit = part
-			}
-			if isHexID(id) {
-				return "", id[:12]
-			}
-		}
-		return unit, ""
 	}
-	return "", ""
+	return ""
+}
+
+// unitOf finds the systemd unit or the container in a cgroup path. Either
+// or both are "".
+func unitOf(cgroup string) (unit, container string) {
+	parts := strings.Split(cgroup, "/")
+	for i, part := range parts {
+		id := ""
+		switch {
+		case strings.HasPrefix(part, "docker-") && strings.HasSuffix(part, ".scope"):
+			id = strings.TrimSuffix(strings.TrimPrefix(part, "docker-"), ".scope")
+		case strings.HasPrefix(part, "libpod-") && strings.HasSuffix(part, ".scope") && !strings.HasPrefix(part, "libpod-conmon-"):
+			id = strings.TrimSuffix(strings.TrimPrefix(part, "libpod-"), ".scope")
+		case part == "docker" && i+1 < len(parts):
+			id = parts[i+1]
+		case strings.HasSuffix(part, ".service"):
+			unit = part
+		}
+		if isHexID(id) {
+			return "", id[:12]
+		}
+	}
+	return unit, ""
 }
 
 func isHexID(s string) bool {

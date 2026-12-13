@@ -210,6 +210,15 @@ So I2C and SPI are on because the overlay's `status = "okay"` fragments switch t
 
 `sf_rpi_status` reads CPU %, CPU and GPU temperature, memory, disks, network throughput and IP/MAC addresses, mostly from `/proc`, `/sys` and `psutil`. These feed the OLED pages and the dashboard.
 
+**Listening ports and their owners** (picontrol's own work; SunFounder has nothing like it). Tools like `ss -p` find a socket's process by reading the links in every `/proc/<pid>/fd/`. The kernel allows that only for your own processes, or with `CAP_SYS_PTRACE`, which picontrol doesn't have. On the tested Pi (kernel `6.12.119+rpt-rpi-2712`):
+
+- `ss -tulpen` run as a normal user shows `cgroup:/system.slice/<unit>` for every TCP listener, but no process. `ss` gets this from netlink sock_diag (`NETLINK_SOCK_DIAG`), which answers any user. For each socket it returns the UID, the inode and `INET_DIAG_CGROUP_ID`, without being asked (Linux 5.9 and later). `tcp_diag` and `inet_diag` are loaded.
+- A cgroup's ID is the inode number of its directory under `/sys/fs/cgroup` (`ls -di /sys/fs/cgroup/system.slice/ssh.service` gives 2486). picontrol stats the cgroups of the running processes to map IDs to paths.
+- The kernel has no `udp_diag`, not even as a module (`modinfo udp_diag`: not found). UDP sockets come only from `/proc/net/udp` and `udp6`, which give address, port, state (`07` for unconnected), UID and inode, but no cgroup. `ss` falls back to that file, which is why its UDP lines show no `ino`, `uid` or `cgroup`.
+- `/proc/net/tcp` and `udp` print each address as 32-bit words in the CPU's byte order (`0100007F` is 127.0.0.1 on the little-endian Pi), and the port as a hex number.
+
+picontrol therefore names the owner of UDP sockets by inference (see `match` in `GET /api/ports`): from a TCP listener with the same port and UID, or from the one unit all processes of a non-root UID run in. Kernel sockets such as WireGuard's (51820) seem to belong to root and have an inode, like any socket, so they can't be told apart from root's unknown sockets.
+
 ## Permissions
 
 | Resource | Device | Group in SunFounder's udev rules |
@@ -268,3 +277,4 @@ What works with picontrol on it (with `pironman5` stopped and disabled):
 - That I2C and SPI stay on after the SunFounder overlay is removed.
 - The "Check now" button on the System page (not in a release yet).
 - The Processes screen against `top`, the unit and container badges from `/proc/<pid>/cgroup`, and picontrol's CPU use while the screen is open.
+- The Network screen: that sock_diag answers the `picontrol` user inside the unit's sandbox (otherwise TCP falls back to `/proc/net/tcp` and the owners are only inferred, with a warning in the log), and the list against `sudo ss -tulpen`.

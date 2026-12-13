@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount, type Component } from 'svelte';
-  import { Activity, Fan, Lightbulb, ListTree, Monitor, Settings, LoaderCircle, BookOpen } from '@lucide/svelte';
+  import { Activity, Fan, Lightbulb, ListTree, Monitor, Network, Settings, LoaderCircle, BookOpen } from '@lucide/svelte';
   import { live } from './lib/live.svelte';
   import { route } from './lib/route.svelte';
   import Logo from './lib/Logo.svelte';
   import PowerMenu from './lib/PowerMenu.svelte';
   import StatusPage from './routes/Status.svelte';
   import ProcessesPage from './routes/Processes.svelte';
+  import NetworkPage from './routes/Network.svelte';
   import FanPage from './routes/Fan.svelte';
   import LEDsPage from './routes/LEDs.svelte';
   import DisplayPage from './routes/Display.svelte';
@@ -16,6 +17,7 @@
   const tabs: Tab[] = [
     { id: 'status', label: 'Status', icon: Activity, page: StatusPage },
     { id: 'processes', label: 'Processes', icon: ListTree, page: ProcessesPage },
+    { id: 'network', label: 'Network', icon: Network, page: NetworkPage },
     { id: 'fan', label: 'Fan', icon: Fan, page: FanPage },
     { id: 'leds', label: 'LEDs', icon: Lightbulb, page: LEDsPage },
     { id: 'display', label: 'Display', icon: Monitor, page: DisplayPage },

@@ -147,6 +147,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ports the Pi listens on
+         * @description The listening TCP ports and the unconnected UDP ports, by port number, each with its owner. Sockets of the same owner on the same port, such as on 0.0.0.0 and on ::, are one entry. picontrol can't look into other users' processes, so it finds owners another way: the kernel tells each TCP socket's cgroup, which gives its systemd unit or container; for UDP it has only the owner's UID, and `match` says when the owner is inferred. A list less than a second old is sent again.
+         */
+        get: operations["getPorts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/oled/vars": {
         parameters: {
             query?: never;
@@ -660,6 +680,57 @@ export interface components {
              */
             container: string | null;
         };
+        PortList: {
+            /** Format: date-time */
+            time: string;
+            ports: components["schemas"]["Port"][];
+        };
+        /** @description A port the Pi listens on, with its owner. */
+        Port: {
+            /** @enum {string} */
+            protocol: "tcp" | "udp";
+            port: number;
+            /**
+             * @description The local addresses, IPv4 first. 0.0.0.0 and :: are all interfaces, 127.0.0.1 and ::1 the Pi only.
+             * @example [
+             *       "0.0.0.0",
+             *       "::"
+             *     ]
+             */
+            addresses: string[];
+            /** @description True when the socket on :: takes IPv4 connections too. Only known for TCP; false for UDP. */
+            dual_stack: boolean;
+            /** @description The socket's owner. */
+            uid: number;
+            /** @description The owner's name; null when the Pi has none for the UID. */
+            user: string | null;
+            /**
+             * @description The systemd unit it belongs to
+             * @example ssh.service
+             */
+            unit: string | null;
+            /** @description The first 12 hex digits of its Docker or Podman container's ID. */
+            container: string | null;
+            /**
+             * @description The names of the unit's or container's processes, of the socket's owner when it has some there; at most 8. Empty when the owner is unknown.
+             * @example [
+             *       "sshd"
+             *     ]
+             */
+            processes: string[];
+            /**
+             * @description How sure the owner is:
+             *
+             *     - `exact`: the kernel told the socket's cgroup (TCP).
+             *     - `likely`: inferred, for UDP, or for TCP when the kernel can't
+             *       be asked: from a TCP listener on the same port with the same
+             *       owner, or from the one unit or container that all processes
+             *       of the owner run in (not for root).
+             *     - `none`: only the owner's UID is known.
+             * @enum {string}
+             */
+            match: "exact" | "likely" | "none";
+        };
         /** @description A message on /api/ws. */
         WSMessage: components["schemas"]["WSConfigMessage"] | components["schemas"]["WSStatusMessage"];
         WSConfigMessage: {
@@ -977,6 +1048,45 @@ export interface operations {
             };
             421: components["responses"]["MisdirectedRequest"];
             /** @description /proc couldn't be read. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPorts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortList"];
+                };
+            };
+            /** @description This picontrol doesn't list ports. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            421: components["responses"]["MisdirectedRequest"];
+            /** @description /proc/net couldn't be read. */
             500: {
                 headers: {
                     [name: string]: unknown;

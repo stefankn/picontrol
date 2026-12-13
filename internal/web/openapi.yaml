@@ -235,6 +235,37 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/ports:
+    get:
+      tags: [status]
+      operationId: getPorts
+      summary: The ports the Pi listens on
+      description: >
+        The listening TCP ports and the unconnected UDP ports, by port
+        number, each with its owner. Sockets of the same owner on the same
+        port, such as on 0.0.0.0 and on ::, are one entry. picontrol can't
+        look into other users' processes, so it finds owners another way:
+        the kernel tells each TCP socket's cgroup, which gives its systemd
+        unit or container; for UDP it has only the owner's UID, and `match`
+        says when the owner is inferred. A list less than a second old is
+        sent again.
+      responses:
+        "200":
+          description: The ports.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortList" }
+        "404":
+          description: This picontrol doesn't list ports.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+        "500":
+          description: /proc/net couldn't be read.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/oled/vars:
     get:
       tags: [display]
@@ -951,6 +982,56 @@ components:
         mem_percent: { type: number, minimum: 0, description: rss as a share of the RAM. }
         unit: { type: [string, "null"], description: "The systemd unit it runs in, such as mariadb.service.", examples: [mariadb.service] }
         container: { type: [string, "null"], description: "The first 12 hex digits of its Docker or Podman container's ID.", examples: [0123456789ab] }
+    PortList:
+      type: object
+      required: [time, ports]
+      properties:
+        time: { type: string, format: date-time }
+        ports: { type: array, items: { $ref: "#/components/schemas/Port" } }
+    Port:
+      description: A port the Pi listens on, with its owner.
+      type: object
+      required: [protocol, port, addresses, dual_stack, uid, user, unit, container, processes, match]
+      properties:
+        protocol: { type: string, enum: [tcp, udp] }
+        port: { type: integer, minimum: 0, maximum: 65535 }
+        addresses:
+          type: array
+          items: { type: string }
+          minItems: 1
+          description: >
+            The local addresses, IPv4 first. 0.0.0.0 and :: are all
+            interfaces, 127.0.0.1 and ::1 the Pi only.
+          examples: [["0.0.0.0", "::"]]
+        dual_stack:
+          type: boolean
+          description: >
+            True when the socket on :: takes IPv4 connections too. Only known
+            for TCP; false for UDP.
+        uid: { type: integer, description: "The socket's owner." }
+        user: { type: [string, "null"], description: The owner's name; null when the Pi has none for the UID. }
+        unit: { type: [string, "null"], description: The systemd unit it belongs to, examples: [ssh.service] }
+        container: { type: [string, "null"], description: "The first 12 hex digits of its Docker or Podman container's ID." }
+        processes:
+          type: array
+          items: { type: string }
+          description: >
+            The names of the unit's or container's processes, of the
+            socket's owner when it has some there; at most 8. Empty when the
+            owner is unknown.
+          examples: [[sshd]]
+        match:
+          type: string
+          enum: [exact, likely, none]
+          description: |
+            How sure the owner is:
+
+            - `exact`: the kernel told the socket's cgroup (TCP).
+            - `likely`: inferred, for UDP, or for TCP when the kernel can't
+              be asked: from a TCP listener on the same port with the same
+              owner, or from the one unit or container that all processes
+              of the owner run in (not for root).
+            - `none`: only the owner's UID is known.
 
     WSMessage:
       description: A message on /api/ws.

@@ -196,6 +196,7 @@ func newServer(store *config.Store, h hat.Info, fan *cpufan.Fan, caseFans *contr
 			Allowed:         web.AllowedValues(),
 		},
 		Processes: stats.NewProcesses("/").List,
+		Ports:     stats.NewPorts("/").List,
 		Hostname:  hostname,
 		UI:        webui.FS(),
 	}

@@ -3,6 +3,7 @@
   import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Container, Cpu, ListTree, MemoryStick, Pause, Play, Search, Flame } from '@lucide/svelte';
   import { APIError, getProcesses } from '../lib/api';
   import { live } from '../lib/live.svelte';
+  import { route } from '../lib/route.svelte';
   import type { Process, ProcessList } from '../lib/types';
   import { bytes, percent } from '../lib/units';
 
@@ -13,7 +14,8 @@
   let data = $state<ProcessList | null>(null);
   let error = $state('');
   let paused = $state(false);
-  let query = $state('');
+  // #/processes/<query> opens the list searched, as the Network screen links.
+  let query = $state(route.sub);
   let showAll = $state(false);
   /** The PID whose details are open. */
   let open = $state<number | null>(null);

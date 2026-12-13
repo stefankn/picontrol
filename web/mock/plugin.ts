@@ -312,6 +312,47 @@ export function mockBackend(): Plugin {
     };
   }
 
+  // GET /api/ports: the tested Pi's listening ports (ss -tulpen), with
+  // the owners picontrol would find.
+  const users: Record<number, string> = { 0: 'root', 104: 'avahi', 986: 'picontrol', 990: 'caddy', 991: 'finch-studio', 993: 'linnet', 994: 'calibre-web', 995: 'pihole' };
+  const portsList: Obj[] = (
+    [
+      ['tcp', 22, ['0.0.0.0', '::'], false, 0, 'ssh.service', ['sshd'], 'exact'],
+      ['tcp', 53, ['0.0.0.0', '::'], false, 995, 'pihole-FTL.service', ['pihole-FTL'], 'exact'],
+      ['udp', 53, ['0.0.0.0', '::'], false, 995, 'pihole-FTL.service', ['pihole-FTL'], 'likely'],
+      ['tcp', 80, ['::'], true, 990, 'caddy.service', ['caddy'], 'exact'],
+      ['udp', 123, ['0.0.0.0', '::'], false, 0, null, [], 'none'],
+      ['tcp', 443, ['::'], true, 990, 'caddy.service', ['caddy'], 'exact'],
+      ['udp', 443, ['::'], false, 990, 'caddy.service', ['caddy'], 'likely'],
+      ['udp', 546, ['fe80::a632:78de:69e6:c677'], false, 0, null, [], 'none'],
+      ['tcp', 631, ['127.0.0.1', '::1'], false, 0, 'cups.service', ['cupsd'], 'exact'],
+      ['tcp', 2019, ['127.0.0.1'], false, 990, 'caddy.service', ['caddy'], 'exact'],
+      ['udp', 5335, ['127.0.0.1'], false, 0, 'unbound.service', ['unbound'], 'likely'],
+      ['tcp', 5335, ['127.0.0.1'], false, 0, 'unbound.service', ['unbound'], 'exact'],
+      ['udp', 5353, ['0.0.0.0', '::'], false, 104, 'avahi-daemon.service', ['avahi-daemon'], 'likely'],
+      ['tcp', 6060, ['0.0.0.0', '::'], false, 0, 'docker.service', ['containerd-shim', 'docker-proxy', 'dockerd'], 'exact'],
+      ['tcp', 8080, ['0.0.0.0', '::'], false, 995, 'pihole-FTL.service', ['pihole-FTL'], 'exact'],
+      ['tcp', 8081, ['::'], true, 986, 'picontrol.service', ['picontrol'], 'exact'],
+      ['tcp', 8083, ['0.0.0.0', '::'], false, 994, 'calibre-web.service', ['python3'], 'exact'],
+      ['tcp', 25521, ['::'], true, 65499, null, ['finch-radio'], 'exact'],
+      ['tcp', 25522, ['::'], true, 991, 'finch-studio.service', ['finch-studio'], 'exact'],
+      ['tcp', 25530, ['::'], true, 993, 'linnet-server.service', ['linnet-server'], 'exact'],
+      ['udp', 40061, ['0.0.0.0'], false, 104, 'avahi-daemon.service', ['avahi-daemon'], 'likely'],
+      ['udp', 51820, ['0.0.0.0', '::'], false, 0, null, [], 'none'],
+    ] as [string, number, string[], boolean, number, string | null, string[], string][]
+  ).map(([protocol, port, addresses, dual_stack, uid, unit, processes, match]) => ({
+    protocol,
+    port,
+    addresses,
+    dual_stack,
+    uid,
+    user: users[uid] ?? null,
+    unit,
+    container: port === 25521 ? '3f9a1c2b7d4e' : null,
+    processes,
+    match,
+  }));
+
   function json(res: ServerResponse, code: number, body: unknown) {
     res.statusCode = code;
     res.setHeader('Content-Type', 'application/json');
@@ -364,6 +405,7 @@ export function mockBackend(): Plugin {
         }
         if (req.method === 'GET' && path === '/status') return json(res, 200, latest);
         if (req.method === 'GET' && path === '/processes') return json(res, 200, processesAnswer());
+        if (req.method === 'GET' && path === '/ports') return json(res, 200, { time: new Date().toISOString(), ports: portsList });
         if (req.method === 'POST' && path === '/oled/render') {
           try {
             const ans = await render(await body(req), config, vars);
