@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Boxes, Cable, EthernetPort, Route, ShieldCheck, Wifi, WifiOff } from '@lucide/svelte';
-  import { history, WINDOWS } from './history.svelte';
+  import { history, trafficMax, WINDOWS } from './history.svelte';
   import { live } from './live.svelte';
   import TimeChart from './TimeChart.svelte';
   import type { NetInterface, NetworkInfo } from './types';
@@ -54,20 +54,7 @@
   // The traffic chart: the physical interfaces' total, from the history.
   const h = $derived(history.data);
   let span = $state(900);
-  /** The y-axis top: the span's highest rate rounded up to 1, 2 or 5 × 10ⁿ, at least 1 Mb/s. */
-  const chartMax = $derived.by(() => {
-    const from = (h.time.at(-1) ?? 0) - span;
-    let top = 0;
-    h.time.forEach((t, k) => {
-      if (t >= from) top = Math.max(top, h.net_rx_bps[k] ?? 0, h.net_tx_bps[k] ?? 0);
-    });
-    let max = 1e6;
-    while (max < top) {
-      const lead = max / 10 ** Math.floor(Math.log10(max) + 1e-9);
-      max *= lead === 2 ? 2.5 : 2;
-    }
-    return max;
-  });
+  const chartMax = $derived(trafficMax(h, span));
 
   /** "a", "a and b", "a, b and c". */
   const and = (list: string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);

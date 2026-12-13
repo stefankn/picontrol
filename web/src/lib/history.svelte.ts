@@ -1,4 +1,5 @@
 import { getHistory } from './api';
+import { niceMax } from './units';
 import type { History, Status } from './types';
 
 /** How much history the UI keeps: what picontrol keeps (internal/history). */
@@ -26,10 +27,20 @@ function empty(): History {
   };
 }
 
+/** The traffic charts' axis top: the highest rate in the last span seconds, rounded up, at least 1 Mb/s. */
+export function trafficMax(h: History, span: number): number {
+  const from = (h.time.at(-1) ?? 0) - span;
+  let top = 0;
+  h.time.forEach((t, k) => {
+    if (t >= from) top = Math.max(top, h.net_rx_bps[k] ?? 0, h.net_tx_bps[k] ?? 0);
+  });
+  return niceMax(top, 1e6);
+}
+
 const columns = ['time', 'temperature_c', 'cpu_percent', 'memory_percent', 'fan_step', 'fan_rpm', 'case_fans_on', 'net_rx_bps', 'net_tx_bps'] as const;
 
 /** The traffic of the Pi's own interfaces, as picontrol sums it for its history (internal/web/history.go). */
-function physicalSum(s: Status, key: 'rx_bps' | 'tx_bps'): number | null {
+export function physicalSum(s: Status, key: 'rx_bps' | 'tx_bps'): number | null {
   const phys = s.network.filter((r) => r.physical);
   if (!phys.length || phys.some((r) => r[key] == null)) return null;
   return phys.reduce((n, r) => n + (r[key] ?? 0), 0);

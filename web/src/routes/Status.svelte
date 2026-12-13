@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Thermometer, Fan, Wind, Cpu, MemoryStick, HardDrive, Usb, Wifi, EthernetPort } from '@lucide/svelte';
+  import { ArrowDownToLine, ArrowUpFromLine, Thermometer, Fan, Wind, Cpu, MemoryStick, HardDrive, Usb, Wifi, EthernetPort } from '@lucide/svelte';
   import FanHistory from '../lib/FanHistory.svelte';
-  import { history, WINDOWS } from '../lib/history.svelte';
+  import { history, physicalSum, trafficMax, WINDOWS } from '../lib/history.svelte';
   import { live } from '../lib/live.svelte';
   import TimeChart from '../lib/TimeChart.svelte';
-  import { bytes, percent, temperature } from '../lib/units';
+  import { bitrate, bytes, percent, temperature } from '../lib/units';
 
   const s = $derived(live.status);
   const unit = $derived(live.config!.temperature_unit);
@@ -21,6 +21,11 @@
     for (let v = 0; v <= rpmMax; v += step) out.push(v);
     return out;
   });
+  // The Pi's own interfaces together, as the Network screen's chart.
+  const rx = $derived(s ? physicalSum(s, 'rx_bps') : null);
+  const tx = $derived(s ? physicalSum(s, 'tx_bps') : null);
+  const TRAFFIC_SPAN = 300;
+  const trafficTop = $derived(trafficMax(h, TRAFFIC_SPAN));
   const diskIcon = { nvme: HardDrive, usb: Usb, sd: MemoryStick } as Record<string, typeof Fan>;
 </script>
 
@@ -93,7 +98,36 @@
 
     <div class="card bg-base-100 shadow-sm">
       <div class="card-body p-4 gap-3">
-        <h2 class="card-title text-base">Network</h2>
+        <div class="flex items-center">
+          <h2 class="card-title text-base flex-1">Network</h2>
+          <a href="#/network/interfaces" class="link link-hover text-sm">Details →</a>
+        </div>
+        <div class="grid grid-cols-2 tabular-nums">
+          <div>
+            <div class="flex items-center gap-1 text-xs opacity-60"><ArrowDownToLine class="size-3.5" />Receiving</div>
+            <div class="text-xl font-semibold">{bitrate(rx)}</div>
+          </div>
+          <div>
+            <div class="flex items-center gap-1 text-xs opacity-60"><ArrowUpFromLine class="size-3.5" />Sending</div>
+            <div class="text-xl font-semibold">{bitrate(tx)}</div>
+          </div>
+        </div>
+        <TimeChart
+          label="Traffic over the last 5 minutes in bits per second"
+          times={h.time}
+          span={TRAFFIC_SPAN}
+          {gap}
+          min={0}
+          max={trafficTop}
+          ticks={[0, trafficTop]}
+          format={(v) => (v === 0 ? '0' : bitrate(v))}
+          noTimeAxis
+          height={70}
+          series={[
+            { label: 'Received', values: h.net_rx_bps, class: 'stroke-primary', format: bitrate },
+            { label: 'Sent', values: h.net_tx_bps, class: 'stroke-accent', format: bitrate },
+          ]}
+        />
         {#each s.ips as ip (ip.interface + ip.addr)}
           {@const Icon = ip.wifi ? Wifi : EthernetPort}
           <div class="flex items-center gap-2 text-sm">

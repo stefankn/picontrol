@@ -27,7 +27,7 @@ This is an unofficial project. It isn't affiliated with or endorsed by SunFounde
 - **Your own OLED pages.** Lay out text, icons, bars, lines and boxes with live values such as `{cpu}`, `{temp}`, `{ip}` or `{net_rx}`, through the API (see [Custom OLED pages](#custom-oled-pages)).
 - **Least privilege.** It runs as its own user, not as root. Only the thermal trip point files are made writable for it.
 - **Web UI** with these screens:
-  - **Status:** temperatures, fan speeds, CPU, memory, disk and IP addresses.
+  - **Status:** temperatures, fan speeds, CPU, memory, disk, IP addresses and network traffic.
   - **Processes:** the running processes with their CPU and memory use, systemd unit or container, searchable and sortable.
   - **Network:** the ports the Pi listens on, with the systemd unit or container behind each one; the interfaces with their state, speed, addresses and live traffic, a chart of the last hour's traffic, the gateway and DNS servers.
   - **Fan:** curve editor and case fan mode.

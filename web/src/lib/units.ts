@@ -42,6 +42,16 @@ export function bitrate(bps: number | null | undefined): string {
   return `${bps.toFixed(i === 0 || bps >= 100 ? 0 : 1)} ${units[i]}`;
 }
 
+/** Rounds top up to 1, 2 or 5 × 10ⁿ, at least floor: a chart axis's top. */
+export function niceMax(top: number, floor: number): number {
+  let max = floor;
+  while (max < top) {
+    const lead = max / 10 ** Math.floor(Math.log10(max) + 1e-9);
+    max *= lead === 2 ? 2.5 : 2;
+  }
+  return max;
+}
+
 export function percent(p: number | null | undefined): string {
   return p == null ? '–' : `${p.toFixed(0)} %`;
 }
