@@ -342,6 +342,50 @@ export function mockBackend(): Plugin {
     };
   }
 
+  // GET /api/connections: the tested Pi's connections (/proc/net/tcp) and
+  // a few more, with bytes that grow at a wandering rate between lists.
+  type MockConn = { direction: string; remote: string; port: number; count: number; uid: number; unit: string | null; processes: string[]; bps: [number, number]; bytes: [number, number] };
+  const conns: MockConn[] = [
+    { direction: 'in', remote: '192.168.0.134', port: 22, count: 2, uid: 0, unit: 'ssh.service', processes: ['sshd', 'sshd-session'], bps: [3e3, 40e3], bytes: [180e3, 2.4e6] },
+    { direction: 'in', remote: '192.168.0.134', port: 8081, count: 1, uid: 986, unit: 'picontrol.service', processes: ['picontrol'], bps: [2e3, 25e3], bytes: [40e3, 900e3] },
+    { direction: 'in', remote: '192.168.0.57', port: 8080, count: 3, uid: 995, unit: 'pihole-FTL.service', processes: ['pihole-FTL'], bps: [1e3, 12e3], bytes: [22e3, 640e3] },
+    { direction: 'in', remote: '2a02:a46b:1c2e:1:5d1:9f3c:a2b:71e0', port: 443, count: 1, uid: 990, unit: 'caddy.service', processes: ['caddy'], bps: [8e3, 1.2e6], bytes: [90e3, 48e6] },
+    { direction: 'out', remote: '192.168.0.250', port: 25520, count: 1, uid: 65499, unit: null, processes: [], bps: [0, 0], bytes: [3e3, 1e3] },
+    { direction: 'out', remote: '151.101.2.132', port: 443, count: 2, uid: 0, unit: 'packagekit.service', processes: ['packagekitd'], bps: [9e6, 60e3], bytes: [210e6, 1.1e6] },
+    { direction: 'out', remote: '9.9.9.9', port: 853, count: 1, uid: 0, unit: 'unbound.service', processes: ['unbound'], bps: [800, 400], bytes: [61e3, 18e3] },
+    { direction: 'local', remote: '127.0.0.1', port: 5335, count: 1, uid: 995, unit: 'pihole-FTL.service', processes: ['pihole-FTL'], bps: [200, 100], bytes: [4e3, 2e3] },
+    { direction: 'local', remote: '127.0.0.1', port: 5335, count: 1, uid: 0, unit: 'unbound.service', processes: ['unbound'], bps: [100, 200], bytes: [2e3, 4e3] },
+  ];
+  let connsAt = 0;
+  function connectionsList(): Obj {
+    const now = Date.now();
+    const dt = connsAt ? (now - connsAt) / 1000 : 0;
+    connsAt = now;
+    const list = conns.map((c) => {
+      const rate = c.bps.map((b) => (dt ? b * (0.4 + Math.random() * 1.2) : NaN)) as [number, number];
+      if (dt) c.bytes = [c.bytes[0] + (rate[0] * dt) / 8, c.bytes[1] + (rate[1] * dt) / 8];
+      return {
+        direction: c.direction,
+        remote: c.remote,
+        port: c.port,
+        count: c.count,
+        uid: c.uid,
+        user: users[c.uid] ?? null,
+        unit: c.unit,
+        container: null,
+        processes: c.processes,
+        match: c.unit ? 'exact' : 'none',
+        rx_bytes: Math.round(c.bytes[0]),
+        tx_bytes: Math.round(c.bytes[1]),
+        rx_bps: dt ? Math.round(rate[0]) : null,
+        tx_bps: dt ? Math.round(rate[1]) : null,
+      };
+    });
+    const busy = (c: Obj) => ((c.rx_bps as number) ?? 0) + ((c.tx_bps as number) ?? 0);
+    list.sort((a, b) => busy(b) - busy(a));
+    return { time: new Date().toISOString(), connections: list };
+  }
+
   // GET /api/ports: the tested Pi's listening ports (ss -tulpen), with
   // the owners picontrol would find.
   const users: Record<number, string> = { 0: 'root', 104: 'avahi', 986: 'picontrol', 990: 'caddy', 991: 'finch-studio', 993: 'linnet', 994: 'calibre-web', 995: 'pihole' };
@@ -484,6 +528,7 @@ export function mockBackend(): Plugin {
         if (req.method === 'GET' && path === '/processes') return json(res, 200, processesAnswer());
         if (req.method === 'GET' && path === '/network') return json(res, 200, networkAnswer());
         if (req.method === 'GET' && path === '/ports') return json(res, 200, { time: new Date().toISOString(), ports: portsList });
+        if (req.method === 'GET' && path === '/connections') return json(res, 200, connectionsList());
         if (req.method === 'POST' && path === '/oled/render') {
           try {
             const ans = await render(await body(req), config, vars);

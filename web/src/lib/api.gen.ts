@@ -187,6 +187,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The open TCP connections
+         * @description The established TCP connections, grouped by direction, the other end's address, the service's port and the owner on the Pi, the busiest first. The owner is found as for /api/ports. The bytes come from the kernel's tcp_info; the rates are measured between this list and the previous one, so a connection new since then has none. Connections of containers with their own network namespace aren't listed. A list less than a second old is sent again.
+         */
+        get: operations["getConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/oled/vars": {
         parameters: {
             query?: never;
@@ -799,6 +819,50 @@ export interface components {
              */
             addr: string;
         };
+        ConnectionList: {
+            /** Format: date-time */
+            time: string;
+            connections: components["schemas"]["Connection"][];
+        };
+        /** @description TCP connections with the same direction, other end, port and owner. */
+        Connection: {
+            /**
+             * @description - `in`: to a port the Pi listens on.
+             *     - `out`: from the Pi to another machine.
+             *     - `local`: both ends on the Pi; each end is listed.
+             * @enum {string}
+             */
+            direction: "in" | "out" | "local";
+            /**
+             * @description The other end's address.
+             * @example 192.168.0.134
+             */
+            remote: string;
+            /** @description The service's port: the Pi's for `in`, the other end's for `out`. */
+            port: number;
+            count: number;
+            /** @description The owner of the Pi's end. */
+            uid: number;
+            user: string | null;
+            /** @example ssh.service */
+            unit: string | null;
+            container: string | null;
+            /** @description As in Port. */
+            processes: string[];
+            /**
+             * @description As in Port.
+             * @enum {string}
+             */
+            match: "exact" | "likely" | "none";
+            /** @description Received since the connections started; null when the kernel can't be asked. */
+            rx_bytes: number | null;
+            /** @description Sent and acknowledged. */
+            tx_bytes: number | null;
+            /** @description Received, in bits per second since the previous list; null for new connections. */
+            rx_bps: number | null;
+            /** @description Sent */
+            tx_bps: number | null;
+        };
         PortList: {
             /** Format: date-time */
             time: string;
@@ -1245,6 +1309,45 @@ export interface operations {
             };
             421: components["responses"]["MisdirectedRequest"];
             /** @description /sys/class/net or the addresses couldn't be read. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionList"];
+                };
+            };
+            /** @description This picontrol doesn't list connections. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            421: components["responses"]["MisdirectedRequest"];
+            /** @description /proc/net couldn't be read. */
             500: {
                 headers: {
                     [name: string]: unknown;

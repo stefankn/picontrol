@@ -25,7 +25,7 @@ func newProcRig(t *testing.T) *procRig {
 	r.p.now = func() time.Time { return r.now }
 	r.p.sleep = func(d time.Duration) { r.slept += d; r.now = r.now.Add(d) }
 	r.p.pageSize = 16384
-	r.p.lookupUser = func(uid int) (string, error) {
+	r.p.users.lookup = func(uid int) (string, error) {
 		switch uid {
 		case 0:
 			return "root", nil

@@ -103,6 +103,9 @@ type Server struct {
 	Processes ProcessLister
 	// Ports lists the listening ports for /api/ports; nil answers 404.
 	Ports PortLister
+	// Connections lists the TCP connections for /api/connections; nil
+	// answers 404.
+	Connections ConnectionLister
 	// Network reads the interfaces for /api/network; nil answers 404.
 	Network NetworkReader
 	// Hostname is the Pi's hostname, for the Host check (see guard).
@@ -190,6 +193,7 @@ func (s *Server) apiRoutes() []route {
 		{"GET /api/processes", s.processes},
 		{"GET /api/ports", s.ports},
 		{"GET /api/network", s.network},
+		{"GET /api/connections", s.connections},
 		{"GET /api/oled/vars", s.getVars},
 		{"PATCH /api/oled/vars", s.patchVars},
 		{"POST /api/oled/render", s.renderOLED},

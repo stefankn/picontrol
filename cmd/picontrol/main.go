@@ -195,11 +195,12 @@ func newServer(store *config.Store, h hat.Info, fan *cpufan.Fan, caseFans *contr
 			FanHystC:        fanHysteresis(fan),
 			Allowed:         web.AllowedValues(),
 		},
-		Processes: stats.NewProcesses("/").List,
-		Ports:     stats.NewPorts("/").List,
-		Network:   func() (stats.Network, error) { return stats.ReadNetwork("/", stats.InterfaceAddrs) },
-		Hostname:  hostname,
-		UI:        webui.FS(),
+		Processes:   stats.NewProcesses("/").List,
+		Ports:       stats.NewPorts("/").List,
+		Connections: stats.NewConnections("/").List,
+		Network:     func() (stats.Network, error) { return stats.ReadNetwork("/", stats.InterfaceAddrs) },
+		Hostname:    hostname,
+		UI:          webui.FS(),
 	}
 }
 

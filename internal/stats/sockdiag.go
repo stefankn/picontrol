@@ -8,7 +8,8 @@ import (
 )
 
 // The netlink sock_diag protocol (linux/sock_diag.h, linux/inet_diag.h),
-// which tells any user the owner UID, inode and cgroup of each TCP socket.
+// which tells any user the owner UID, inode and cgroup of each TCP socket,
+// and on request its struct tcp_info.
 // The Pi's kernel has no udp_diag, so it's used for TCP only. The parsing
 // is here, without a build tag, so that it's tested on any OS.
 const (
@@ -20,6 +21,7 @@ const (
 
 	sockDiagByFamily = 20
 	ipprotoTCP       = 6
+	tcpEstablished   = 1
 	tcpListen        = 10
 
 	// inetDiagReqLen is struct inet_diag_req_v2 and inetDiagMsgLen struct
@@ -27,13 +29,21 @@ const (
 	inetDiagReqLen = 56
 	inetDiagMsgLen = 72
 
+	inetDiagInfo     = 2  // struct tcp_info, sent when asked for in idiag_ext
 	inetDiagSkV6Only = 11 // u8
 	inetDiagCgroupID = 21 // u64, sent for every socket since Linux 5.9
+
+	// The byte counters in struct tcp_info (linux/tcp.h), since Linux 4.2:
+	// tcpi_bytes_acked (sent and acknowledged) and tcpi_bytes_received.
+	tcpInfoBytesAcked    = 120
+	tcpInfoBytesReceived = 128
+	tcpInfoMinLen        = 136
 )
 
-// diagRequest is a dump request for the listening TCP sockets of one
-// address family (AF_INET or AF_INET6).
-func diagRequest(family uint8, seq uint32) []byte {
+// diagRequest is a dump request for the TCP sockets of one address family
+// (AF_INET or AF_INET6) in states, a mask of 1<<state, with the
+// extensions in ext, a mask of 1<<(INET_DIAG_x-1).
+func diagRequest(family uint8, states uint32, ext uint8, seq uint32) []byte {
 	b := make([]byte, nlmsgHdrLen+inetDiagReqLen)
 	ne := binary.NativeEndian
 	ne.PutUint32(b[0:], uint32(len(b)))
@@ -42,7 +52,8 @@ func diagRequest(family uint8, seq uint32) []byte {
 	ne.PutUint32(b[8:], seq)
 	b[16] = family
 	b[17] = ipprotoTCP
-	ne.PutUint32(b[20:], 1<<tcpListen)
+	b[18] = ext
+	ne.PutUint32(b[20:], states)
 	return b
 }
 
@@ -90,15 +101,19 @@ func parseDiagMsg(b []byte) (socket, error) {
 	ne := binary.NativeEndian
 	s := socket{
 		proto: "tcp",
+		state: b[1],
 		port:  binary.BigEndian.Uint16(b[4:]),
 		uid:   int(ne.Uint32(b[64:])),
 		inode: uint64(ne.Uint32(b[68:])),
 	}
+	rport := binary.BigEndian.Uint16(b[6:])
 	switch b[0] {
 	case syscall.AF_INET:
 		s.addr = netip.AddrFrom4([4]byte(b[8:12]))
+		s.remote = netip.AddrPortFrom(netip.AddrFrom4([4]byte(b[24:28])), rport)
 	case 10: // AF_INET6 on Linux; syscall.AF_INET6 differs on macOS.
 		s.addr = netip.AddrFrom16([16]byte(b[8:24]))
+		s.remote = netip.AddrPortFrom(netip.AddrFrom16([16]byte(b[24:40])), rport)
 	default:
 		return socket{}, fmt.Errorf("sock_diag: address family %d", b[0])
 	}
@@ -112,6 +127,12 @@ func parseDiagMsg(b []byte) (socket, error) {
 		case inetDiagCgroupID:
 			if len(val) == 8 {
 				s.cgroupID = ne.Uint64(val)
+			}
+		case inetDiagInfo:
+			if len(val) >= tcpInfoMinLen {
+				s.txBytes = ne.Uint64(val[tcpInfoBytesAcked:])
+				s.rxBytes = ne.Uint64(val[tcpInfoBytesReceived:])
+				s.haveBytes = true
 			}
 		case inetDiagSkV6Only:
 			if len(val) >= 1 {

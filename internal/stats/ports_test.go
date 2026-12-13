@@ -73,7 +73,7 @@ func newPortRig(t *testing.T) *portRig {
 	r := &portRig{t: t, root: t.TempDir(), now: time.Unix(1_700_000_000, 0)}
 	r.p = NewPorts(r.root)
 	r.p.now = func() time.Time { return r.now }
-	r.p.lookupUser = func(uid int) (string, error) {
+	r.p.users.lookup = func(uid int) (string, error) {
 		if name, ok := map[int]string{0: "root", 104: "avahi", 995: "pihole"}[uid]; ok {
 			return name, nil
 		}
@@ -276,10 +276,10 @@ func nlmsg(seq uint32, typ uint16, body []byte) []byte {
 }
 
 func TestParseDiag(t *testing.T) {
-	req := diagRequest(10, 7)
+	req := diagRequest(10, 1<<10|1<<1, 1<<1, 7)
 	ne := binary.NativeEndian
 	if len(req) != 72 || ne.Uint32(req) != 72 || ne.Uint16(req[4:]) != 20 || ne.Uint16(req[6:]) != 0x301 || ne.Uint32(req[8:]) != 7 ||
-		req[16] != 10 || req[17] != 6 || ne.Uint32(req[20:]) != 1<<10 {
+		req[16] != 10 || req[17] != 6 || req[18] != 2 || ne.Uint32(req[20:]) != 1<<10|1<<1 {
 		t.Errorf("request % x", req)
 	}
 
@@ -293,9 +293,9 @@ func TestParseDiag(t *testing.T) {
 		t.Fatalf("parseDiag: done %v, %v", done, err)
 	}
 	want := []socket{
-		{proto: "tcp", addr: netip.MustParseAddr("127.0.0.1"), port: 631, uid: 0, inode: 3993853, cgroupID: 2486},
-		{proto: "tcp", addr: netip.IPv6Unspecified(), port: 8081, uid: 986, inode: 3241158, cgroupID: 3000, dualStack: true},
-		{proto: "tcp", addr: netip.IPv6Loopback(), port: 631, uid: 0, inode: 3993852, cgroupID: 2486},
+		{proto: "tcp", state: tcpListen, addr: netip.MustParseAddr("127.0.0.1"), port: 631, remote: netip.AddrPortFrom(netip.IPv4Unspecified(), 0), uid: 0, inode: 3993853, cgroupID: 2486},
+		{proto: "tcp", state: tcpListen, addr: netip.IPv6Unspecified(), port: 8081, remote: netip.AddrPortFrom(netip.IPv6Unspecified(), 0), uid: 986, inode: 3241158, cgroupID: 3000, dualStack: true},
+		{proto: "tcp", state: tcpListen, addr: netip.IPv6Loopback(), port: 631, remote: netip.AddrPortFrom(netip.IPv6Unspecified(), 0), uid: 0, inode: 3993852, cgroupID: 2486},
 	}
 	if !reflect.DeepEqual(socks, want) {
 		t.Errorf("parseDiag = %+v\nwant %+v", socks, want)
@@ -315,5 +315,50 @@ func TestParseDiag(t *testing.T) {
 	}
 	if _, _, err := parseDiag(nlmsg(7, sockDiagByFamily, make([]byte, 20)), 7); err == nil {
 		t.Error("a short socket: no error")
+	}
+}
+
+// connMsg builds the message of an established connection with a tcp_info
+// of infoLen bytes.
+func connMsg(local, remote netip.AddrPort, inode uint32, cgroup uint64, infoLen int, rx, tx uint64) []byte {
+	ne := binary.NativeEndian
+	body := make([]byte, inetDiagMsgLen)
+	body[0], body[1] = 2, tcpEstablished
+	binary.BigEndian.PutUint16(body[4:], local.Port())
+	binary.BigEndian.PutUint16(body[6:], remote.Port())
+	copy(body[8:], local.Addr().AsSlice())
+	copy(body[24:], remote.Addr().AsSlice())
+	ne.PutUint32(body[64:], 0)
+	ne.PutUint32(body[68:], inode)
+	info := make([]byte, 4+infoLen)
+	ne.PutUint16(info, uint16(len(info)))
+	ne.PutUint16(info[2:], inetDiagInfo)
+	if infoLen >= tcpInfoMinLen {
+		ne.PutUint64(info[4+tcpInfoBytesAcked:], tx)
+		ne.PutUint64(info[4+tcpInfoBytesReceived:], rx)
+	}
+	body = append(body, info[:align4(len(info))]...)
+	attr := make([]byte, 12)
+	ne.PutUint16(attr, 12)
+	ne.PutUint16(attr[2:], inetDiagCgroupID)
+	ne.PutUint64(attr[4:], cgroup)
+	body = append(body, attr...)
+	return nlmsg(1, sockDiagByFamily, body)
+}
+
+func TestParseDiagConnection(t *testing.T) {
+	local := netip.MustParseAddrPort("192.168.0.222:22")
+	remote := netip.MustParseAddrPort("192.168.0.134:51234")
+	// The Pi's kernel sends 248 bytes of tcp_info; a 4.1 kernel 104.
+	socks, _, err := parseDiag(append(connMsg(local, remote, 41, 2486, 248, 5000, 70000), connMsg(local, remote, 42, 2486, 104, 1, 2)...), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []socket{
+		{proto: "tcp", state: tcpEstablished, addr: local.Addr(), port: 22, remote: remote, inode: 41, cgroupID: 2486, rxBytes: 5000, txBytes: 70000, haveBytes: true},
+		{proto: "tcp", state: tcpEstablished, addr: local.Addr(), port: 22, remote: remote, inode: 42, cgroupID: 2486},
+	}
+	if !reflect.DeepEqual(socks, want) {
+		t.Errorf("parseDiag = %+v\nwant %+v", socks, want)
 	}
 }

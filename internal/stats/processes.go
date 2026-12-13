@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/user"
 	"path"
 	"path/filepath"
 	"slices"
@@ -48,10 +47,10 @@ type Process struct {
 type Processes struct {
 	root string
 	// For tests.
-	now        func() time.Time
-	sleep      func(time.Duration)
-	lookupUser func(uid int) (string, error)
-	pageSize   uint64
+	now      func() time.Time
+	sleep    func(time.Duration)
+	users    userNames
+	pageSize uint64
 
 	mu        sync.Mutex
 	prev      map[int]procTicks // by PID
@@ -59,7 +58,6 @@ type Processes struct {
 	prevAt    time.Time
 	list      []Process
 	listAt    time.Time
-	users     map[int]string
 	bootTime  time.Time
 }
 
@@ -89,13 +87,7 @@ func NewProcesses(root string) *Processes {
 		root:  root,
 		now:   time.Now,
 		sleep: time.Sleep,
-		lookupUser: func(uid int) (string, error) {
-			u, err := user.LookupId(strconv.Itoa(uid))
-			if err != nil {
-				return "", err
-			}
-			return u.Username, nil
-		},
+		users: newUserNames(),
 		pageSize: uint64(os.Getpagesize()),
 	}
 }
@@ -180,7 +172,7 @@ func (p *Processes) read(full bool) ([]Process, error) {
 		}
 		if uid, err := readUID(filepath.Join(dir, "status")); err == nil {
 			pr.UID = uid
-			pr.User = p.userName(uid)
+			pr.User = p.users.name(uid)
 		} else {
 			continue // gone
 		}
@@ -211,22 +203,6 @@ func (p *Processes) read(full bool) ([]Process, error) {
 	}
 	p.prev, p.prevTotal, p.prevAt = ticks, total, p.now()
 	return list, nil
-}
-
-// userName returns the name of uid, or "", and remembers it.
-func (p *Processes) userName(uid int) string {
-	if name, ok := p.users[uid]; ok {
-		return name
-	}
-	if p.users == nil {
-		p.users = map[int]string{}
-	}
-	name, err := p.lookupUser(uid)
-	if err != nil {
-		name = ""
-	}
-	p.users[uid] = name
-	return name
 }
 
 // procStat is what List uses of /proc/<pid>/stat.

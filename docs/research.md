@@ -219,6 +219,8 @@ So I2C and SPI are on because the overlay's `status = "okay"` fragments switch t
 
 picontrol therefore names the owner of UDP sockets by inference (see `match` in `GET /api/ports`): from a TCP listener with the same port and UID, or from the one unit all processes of a non-root UID run in. Kernel sockets such as WireGuard's (51820) seem to belong to root and have an inode, like any socket, so they can't be told apart from root's unknown sockets.
 
+**Open connections** (picontrol's own work, from the kernel headers; not yet checked on the Pi). The same sock_diag dump gives the established TCP connections (`idiag_states` bit 1, `TCP_ESTABLISHED`), with the remote address at offset 24 of `inet_diag_msg` and the remote port at 6. Asked for with `idiag_ext` bit `1<<(INET_DIAG_INFO-1)`, each socket comes with its `struct tcp_info`, which `ss -ti` shows to any user: `tcpi_bytes_acked` (sent) is the u64 at offset 120 and `tcpi_bytes_received` the u64 at 128, in kernels since 4.2. The dump covers picontrol's own network namespace only, so the connections of containers on Docker's bridge networks don't show, only what `docker-proxy` forwards for them. An IPv4 connection to a dual-stack listener on `::` comes as an IPv6 socket with `::ffff:` mapped addresses.
+
 **Network interfaces.** All of these can be read by any user. On the tested Pi:
 
 - `/sys/class/net/<name>` links to the device. For the Pi's own interfaces it goes under `/devices/platform/` (eth0 is `…/1f00100000.ethernet/net/eth0`, wlan0 is on `mmc1`). For the kernel's interfaces it goes under `/devices/virtual/net/`: lo, wg0, docker0, the `br-*` bridges and the `veth*` links.
@@ -294,3 +296,4 @@ What works with picontrol on it (with `pironman5` stopped and disabled):
 - The Wi-Fi signal from `/proc/net/wireless`, with wlan0 connected.
 - The traffic rates from the `statistics/rx_bytes` and `tx_bytes` counters, against `sar -n DEV 1`.
 - The Network screen: that sock_diag answers the `picontrol` user inside the unit's sandbox (otherwise TCP falls back to `/proc/net/tcp` and the owners are only inferred, with a warning in the log), and the list against `sudo ss -tulpen`.
+- The Connections tab: the list against `ss -tni state established` (`bytes_acked`, `bytes_received`) and the owners against `ss -tn state established -e`, and the `tcp_info` offsets above.

@@ -29,7 +29,7 @@ This is an unofficial project. It isn't affiliated with or endorsed by SunFounde
 - **Web UI** with these screens:
   - **Status:** temperatures, fan speeds, CPU, memory, disk, IP addresses and network traffic.
   - **Processes:** the running processes with their CPU and memory use, systemd unit or container, searchable and sortable.
-  - **Network:** the ports the Pi listens on, with the systemd unit or container behind each one; the interfaces with their state, speed, addresses and live traffic, a chart of the last hour's traffic, the gateway and DNS servers.
+  - **Network:** the ports the Pi listens on, with the systemd unit or container behind each one; the open TCP connections, incoming and outgoing, with their traffic; the interfaces with their state, speed, addresses and live traffic, a chart of the last hour's traffic, the gateway and DNS servers.
   - **Fan:** curve editor and case fan mode.
   - **LEDs:** colour, effect, speed and brightness.
   - **Display:** pages, rotation and sleep timeout, a live preview, and an editor for your own pages.
@@ -183,6 +183,7 @@ picontrol serves its API on `server.listen` (default `:8081`). There is no login
 | `GET /api/processes` | the running processes with their CPU and memory use, busiest first |
 | `GET /api/network` | the network interfaces with their addresses and traffic, the default gateways and the DNS servers |
 | `GET /api/ports` | the listening TCP and UDP ports with their systemd unit or container |
+| `GET /api/connections` | the open TCP connections with their direction, owner and traffic |
 | `POST /api/oled/render` | draw a page, saved or not, as a PNG with the live values: `{"page": "mix"}` or `{"custom_page": {...}}` |
 | `GET /api/oled/vars` | the variables custom pages show with `{var:<name>}` |
 | `PATCH /api/oled/vars` | set variables (`{"vars": {"name": "value"}}`), delete them with `null`; optional `ttl_s` and `wake` |

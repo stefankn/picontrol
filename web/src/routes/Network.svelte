@@ -1,29 +1,34 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Container, EthernetPort, Globe, House, Network, Search, Boxes } from '@lucide/svelte';
-  import { APIError, getNetwork, getPorts } from '../lib/api';
+  import { ArrowLeftRight, EthernetPort, Globe, House, Network, Search, Boxes } from '@lucide/svelte';
+  import { APIError, getConnections, getNetwork, getPorts } from '../lib/api';
   import { route } from '../lib/route.svelte';
+  import NetConnections from '../lib/NetConnections.svelte';
   import NetInterfaces from '../lib/NetInterfaces.svelte';
-  import type { NetworkInfo, Port, PortList } from '../lib/types';
+  import OwnerCell from '../lib/OwnerCell.svelte';
+  import type { ConnectionList, NetworkInfo, Port, PortList } from '../lib/types';
 
-  /** How often the interfaces and ports are fetched. */
+  /** How often the open tab's data is fetched. */
   const POLL_MS = 5000;
 
   let data = $state<PortList | null>(null);
   let error = $state('');
   let net = $state<NetworkInfo | null>(null);
   let netError = $state('');
+  let conns = $state<ConnectionList | null>(null);
+  let connsError = $state('');
   let query = $state('');
   let showLocal = $state(true);
 
-  // The view: the ports (#/network) or the interfaces
-  // (#/network/interfaces). Each fetches only its own data; the ports cost
-  // a walk of /proc.
-  const view = $derived(route.sub === 'interfaces' ? 'interfaces' : 'ports');
+  // The view: the ports (#/network), the interfaces (#/network/interfaces)
+  // or the connections (#/network/connections). Each fetches only its own
+  // data; the ports and connections cost a walk of /proc.
+  const view = $derived(route.sub === 'interfaces' || route.sub === 'connections' ? route.sub : 'ports');
 
   const message = (e: unknown) => (e instanceof APIError ? e.message : String(e));
   let loadingNet = false;
   let loadingPorts = false;
+  let loadingConns = false;
   async function load() {
     if (document.hidden) return;
     if (view === 'interfaces' && !loadingNet) {
@@ -34,6 +39,15 @@
         netError = message(e);
       } finally {
         loadingNet = false;
+      }
+    } else if (view === 'connections' && !loadingConns) {
+      loadingConns = true;
+      try {
+        [conns, connsError] = [await getConnections(), ''];
+      } catch (e) {
+        connsError = message(e);
+      } finally {
+        loadingConns = false;
       }
     } else if (view === 'ports' && !loadingPorts) {
       loadingPorts = true;
@@ -96,11 +110,6 @@
       owners: owners.size,
     };
   });
-
-  const matchText = {
-    likely: 'Inferred: the kernel only tells the owner of UDP sockets, so this is the TCP service on the same port or the only service of this user.',
-    none: 'Unknown: only the owner user is known.',
-  };
 </script>
 
 <div role="tablist" class="tabs tabs-box mb-4 w-fit">
@@ -110,9 +119,21 @@
   <a role="tab" href="#/network/interfaces" class="tab gap-2" class:tab-active={view === 'interfaces'} aria-selected={view === 'interfaces'}>
     <EthernetPort class="size-4" />Interfaces
   </a>
+  <a role="tab" href="#/network/connections" class="tab gap-2" class:tab-active={view === 'connections'} aria-selected={view === 'connections'}>
+    <ArrowLeftRight class="size-4" />Connections
+  </a>
 </div>
 
-{#if view === 'interfaces'}
+{#if view === 'connections'}
+  {#if connsError}
+    <div role="alert" class="alert alert-error alert-soft mb-4"><span>{connsError}</span></div>
+  {/if}
+  {#if conns}
+    <NetConnections data={conns} />
+  {:else if !connsError}
+    <div class="flex justify-center py-16"><span class="loading loading-spinner loading-lg"></span></div>
+  {/if}
+{:else if view === 'interfaces'}
   {#if netError}
     <div role="alert" class="alert alert-error alert-soft mb-4"><span>{netError}</span></div>
   {/if}
@@ -184,25 +205,7 @@
                     <span class="badge badge-ghost badge-sm uppercase">{p.protocol}</span>
                   </td>
                   <td class="max-w-0 align-top">
-                    <div class="flex items-center gap-2 min-w-0">
-                      {#if p.container}
-                        <a href="#/processes/{encodeURIComponent(p.container)}" class="badge badge-soft badge-info badge-sm gap-1" title="Container {p.container}: show its processes">
-                          <Container class="size-3" />{p.container.slice(0, 7)}
-                        </a>
-                      {:else if p.unit}
-                        <a href="#/processes/{encodeURIComponent(p.unit)}" class="badge badge-soft badge-sm max-w-48" title="{p.unit}: show its processes">
-                          <span class="truncate">{p.unit.replace(/\.service$/, '')}</span>
-                        </a>
-                      {:else if !p.processes.length}
-                        <span class="opacity-60" title={matchText.none}>unknown</span>
-                      {/if}
-                      {#if p.match === 'likely'}
-                        <span class="badge badge-ghost badge-xs cursor-help" title={matchText.likely}>likely</span>
-                      {/if}
-                    </div>
-                    {#if p.processes.length}
-                      <div class="text-xs opacity-60 truncate mt-0.5" title={p.processes.join(', ')}>{p.processes.join(', ')}</div>
-                    {/if}
+                    <OwnerCell unit={p.unit} container={p.container} processes={p.processes} match={p.match} />
                     <div class="text-xs opacity-60 sm:hidden mt-0.5">{p.user ?? `UID ${p.uid}`}</div>
                   </td>
                   <td class="align-top whitespace-nowrap">

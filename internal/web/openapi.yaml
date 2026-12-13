@@ -294,6 +294,36 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/connections:
+    get:
+      tags: [status]
+      operationId: getConnections
+      summary: The open TCP connections
+      description: >
+        The established TCP connections, grouped by direction, the other
+        end's address, the service's port and the owner on the Pi, the
+        busiest first. The owner is found as for /api/ports. The bytes come
+        from the kernel's tcp_info; the rates are measured between this
+        list and the previous one, so a connection new since then has none.
+        Connections of containers with their own network namespace aren't
+        listed. A list less than a second old is sent again.
+      responses:
+        "200":
+          description: The connections.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectionList" }
+        "404":
+          description: This picontrol doesn't list connections.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+        "500":
+          description: /proc/net couldn't be read.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/oled/vars:
     get:
       tags: [display]
@@ -1106,6 +1136,41 @@ components:
       properties:
         interface: { type: string, examples: [eth0] }
         addr: { type: string, description: "An IPv6 link-local gateway carries its interface, as fe80::1%eth0.", examples: [192.168.0.1] }
+    ConnectionList:
+      type: object
+      required: [time, connections]
+      properties:
+        time: { type: string, format: date-time }
+        connections: { type: array, items: { $ref: "#/components/schemas/Connection" } }
+    Connection:
+      description: TCP connections with the same direction, other end, port and owner.
+      type: object
+      required: [direction, remote, port, count, uid, user, unit, container, processes, match, rx_bytes, tx_bytes, rx_bps, tx_bps]
+      properties:
+        direction:
+          type: string
+          enum: [in, out, local]
+          description: |
+            - `in`: to a port the Pi listens on.
+            - `out`: from the Pi to another machine.
+            - `local`: both ends on the Pi; each end is listed.
+        remote: { type: string, description: "The other end's address.", examples: ["192.168.0.134"] }
+        port:
+          type: integer
+          minimum: 0
+          maximum: 65535
+          description: "The service's port: the Pi's for `in`, the other end's for `out`."
+        count: { type: integer, minimum: 1 }
+        uid: { type: integer, description: "The owner of the Pi's end." }
+        user: { type: [string, "null"] }
+        unit: { type: [string, "null"], examples: [ssh.service] }
+        container: { type: [string, "null"] }
+        processes: { type: array, items: { type: string }, description: As in Port. }
+        match: { type: string, enum: [exact, likely, none], description: As in Port. }
+        rx_bytes: { type: [integer, "null"], minimum: 0, description: "Received since the connections started; null when the kernel can't be asked." }
+        tx_bytes: { type: [integer, "null"], minimum: 0, description: Sent and acknowledged. }
+        rx_bps: { type: [number, "null"], minimum: 0, description: "Received, in bits per second since the previous list; null for new connections." }
+        tx_bps: { type: [number, "null"], minimum: 0, description: Sent, in bits per second. }
     PortList:
       type: object
       required: [time, ports]

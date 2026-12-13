@@ -59,26 +59,30 @@ type Port struct {
 type Ports struct {
 	root string
 	// For tests.
-	now        func() time.Time
-	diag       func() ([]socket, error)
-	lookupUser func(uid int) (string, error)
+	now   func() time.Time
+	diag  func() ([]socket, error)
+	users userNames
 
 	mu       sync.Mutex
 	list     []Port
 	listAt   time.Time
-	users    map[int]string
 	diagWarn bool
 }
 
-// socket is one listening socket.
+// socket is one socket, from sock_diag or /proc/net.
 type socket struct {
 	proto     string // "tcp" or "udp"
+	state     uint8  // the kernel's TCP state: tcpListen, tcpEstablished, ...
 	addr      netip.Addr
 	port      uint16
+	remote    netip.AddrPort // of a connection
 	uid       int
 	inode     uint64
 	cgroupID  uint64 // 0 when unknown
 	dualStack bool
+	// rxBytes and txBytes come from tcp_info, when haveBytes.
+	rxBytes, txBytes uint64
+	haveBytes        bool
 }
 
 // maxProcessNames caps Port.Processes.
@@ -88,18 +92,12 @@ const maxProcessNames = 8
 // Only for root "/" it asks the kernel over sock_diag.
 func NewPorts(root string) *Ports {
 	p := &Ports{
-		root: root,
-		now:  time.Now,
-		lookupUser: func(uid int) (string, error) {
-			u, err := user.LookupId(strconv.Itoa(uid))
-			if err != nil {
-				return "", err
-			}
-			return u.Username, nil
-		},
+		root:  root,
+		now:   time.Now,
+		users: newUserNames(),
 	}
 	if root == "/" {
-		p.diag = diagTCPListeners
+		p.diag = func() ([]socket, error) { return diagTCP(1<<tcpListen, 0) }
 	}
 	return p
 }
@@ -116,7 +114,7 @@ func (p *Ports) List() ([]Port, error) {
 	if err != nil {
 		return nil, err
 	}
-	procs := p.readOwners()
+	procs := readOwners(p.root)
 	list := p.join(socks, procs)
 	p.list, p.listAt = list, p.now()
 	return slices.Clone(list), nil
@@ -163,7 +161,8 @@ const (
 )
 
 // readProcNet reads the sockets in one state from /proc/net/tcp, tcp6, udp
-// or udp6. A missing file (no IPv6) is no error.
+// or udp6. A missing file (no IPv6) is no error. The st column has the
+// kernel's TCP states.
 func readProcNet(file, proto string, state uint64) ([]socket, error) {
 	f, err := os.Open(file)
 	if os.IsNotExist(err) {
@@ -189,12 +188,16 @@ func readProcNet(file, proto string, state uint64) ([]socket, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
+		raddr, rport, err := parseHexAddrPort(fl[2])
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
 		uid, err1 := strconv.Atoi(fl[7])
 		inode, err2 := strconv.ParseUint(fl[9], 10, 64)
 		if err1 != nil || err2 != nil {
 			return nil, fmt.Errorf("%s: bad line %q", file, sc.Text())
 		}
-		socks = append(socks, socket{proto: proto, addr: addr, port: port, uid: uid, inode: inode})
+		socks = append(socks, socket{proto: proto, state: uint8(state), addr: addr, port: port, remote: netip.AddrPortFrom(raddr, rport), uid: uid, inode: inode})
 	}
 	return socks, sc.Err()
 }
@@ -242,10 +245,10 @@ type owners struct {
 	byUID map[int][]string
 }
 
-// readOwners walks /proc for each process's UID, cgroup and name.
-func (p *Ports) readOwners() owners {
+// readOwners walks root/proc for each process's UID, cgroup and name.
+func readOwners(root string) owners {
 	o := owners{byID: map[uint64]string{}, names: map[string]map[int][]string{}, byUID: map[int][]string{}}
-	procDir := filepath.Join(p.root, "proc")
+	procDir := filepath.Join(root, "proc")
 	entries, err := os.ReadDir(procDir)
 	if err != nil {
 		return o
@@ -280,7 +283,7 @@ func (p *Ports) readOwners() owners {
 		}
 		if o.names[cg] == nil {
 			o.names[cg] = map[int][]string{}
-			if fi, err := os.Stat(filepath.Join(p.root, "sys/fs/cgroup", cg)); err == nil {
+			if fi, err := os.Stat(filepath.Join(root, "sys/fs/cgroup", cg)); err == nil {
 				if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 					o.byID[uint64(st.Ino)] = cg
 				}
@@ -344,6 +347,17 @@ func (o owners) uidOwner(uid int) (owner, bool) {
 	return found, true
 }
 
+// find finds a socket's owner from its cgroup, else from its UID.
+func (o owners) find(s socket) owner {
+	if own, ok := o.exactOwner(s); ok {
+		return own
+	}
+	if own, ok := o.uidOwner(s.uid); ok {
+		return own
+	}
+	return owner{match: MatchNone}
+}
+
 // join finds each socket's owner and joins the sockets of one owner on one
 // port.
 func (p *Ports) join(socks []socket, o owners) []Port {
@@ -379,7 +393,7 @@ func (p *Ports) join(socks []socket, o owners) []Port {
 		k := key{s.proto, s.port, s.uid, own.unit, own.container, own.match}
 		row := rows[k]
 		if row == nil {
-			row = &Port{Protocol: s.proto, Port: s.port, UID: s.uid, User: p.userName(s.uid), Unit: own.unit, Container: own.container, Match: own.match}
+			row = &Port{Protocol: s.proto, Port: s.port, UID: s.uid, User: p.users.name(s.uid), Unit: own.unit, Container: own.container, Match: own.match}
 			rows[k] = row
 			order = append(order, k)
 		}
@@ -411,18 +425,35 @@ func (p *Ports) join(socks []socket, o owners) []Port {
 	return list
 }
 
-// userName returns the name of uid, or "", and remembers it.
-func (p *Ports) userName(uid int) string {
-	if name, ok := p.users[uid]; ok {
+// userNames looks up user names and remembers them.
+type userNames struct {
+	lookup func(uid int) (string, error)
+	cache  map[int]string
+}
+
+// newUserNames looks names up in /etc/passwd, through os/user.
+func newUserNames() userNames {
+	return userNames{lookup: func(uid int) (string, error) {
+		u, err := user.LookupId(strconv.Itoa(uid))
+		if err != nil {
+			return "", err
+		}
+		return u.Username, nil
+	}}
+}
+
+// name returns the name of uid, or "".
+func (u *userNames) name(uid int) string {
+	if name, ok := u.cache[uid]; ok {
 		return name
 	}
-	if p.users == nil {
-		p.users = map[int]string{}
+	if u.cache == nil {
+		u.cache = map[int]string{}
 	}
-	name, err := p.lookupUser(uid)
+	name, err := u.lookup(uid)
 	if err != nil {
 		name = ""
 	}
-	p.users[uid] = name
+	u.cache[uid] = name
 	return name
 }
