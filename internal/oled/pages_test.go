@@ -38,6 +38,11 @@ func sample() Snapshot {
 		Uptime:   76*time.Hour + 12*time.Minute,
 		Now:      time.Date(2026, 12, 12, 9, 5, 0, 0, time.UTC),
 		Vars:     map[string]string{"artist": "Daft Punk", "title": "Something About Us"},
+		Net: []stats.Rate{
+			{Interface: "eth0", Kind: stats.KindEthernet, Physical: true, RxBps: 12.3e6, TxBps: 850e3},
+			{Interface: "wlan0", Kind: stats.KindWiFi, Physical: true, RxBps: 0, TxBps: 2400},
+			{Interface: "wg0", Kind: stats.KindVPN, RxBps: 96e3, TxBps: 240e3},
+		},
 	}
 }
 
@@ -67,6 +72,8 @@ func TestPages(t *testing.T) {
 		{"disk", "disk", sample(), Options{Scroll: scroll}, 0},
 		{"disk-second-group", "disk", moreDisks, Options{Scroll: scroll}, scroll},
 		{"disk-none", "disk", none, Options{Scroll: scroll}, 0},
+		{"traffic", "traffic", sample(), Options{}, 0},
+		{"traffic-unknown", "traffic", Unknown(), Options{}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			golden(t, tc.name, ASCII(Render(tc.page, tc.s, tc.opt, tc.t)))

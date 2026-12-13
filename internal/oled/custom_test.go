@@ -2,6 +2,7 @@ package oled
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -33,6 +34,11 @@ func TestCustomPages(t *testing.T) {
 		text(0, 16, 12, "", "{date} {time}"),
 		text(0, 32, 12, "", "{disk}"),
 		text(0, 48, 12, "", "{disk:sda} {{x}}"),
+	)
+	traffic := page(
+		text(0, 0, 14, "", "↓{net_rx} ↑{net_tx}"),
+		text(0, 22, 12, "", "wg0 {net_rx:wg0}"),
+		text(0, 40, 12, "", "eth9 {net_tx:eth9}"),
 	)
 	nowPlaying := page(
 		text(0, 0, 10, "", "NOW PLAYING"),
@@ -74,6 +80,8 @@ func TestCustomPages(t *testing.T) {
 		{"custom-placeholders-2", placeholders2, sample(), Options{Scroll: scroll}, 0},
 		{"custom-placeholders-1-unknown", placeholders1, Unknown(), Options{Scroll: scroll}, 0},
 		{"custom-placeholders-2-unknown", placeholders2, Unknown(), Options{Scroll: scroll}, 0},
+		{"custom-traffic", traffic, sample(), Options{}, 0},
+		{"custom-traffic-unknown", traffic, Unknown(), Options{}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.opt.Custom = tc.pages
@@ -100,6 +108,8 @@ func TestPlaceholderValues(t *testing.T) {
 		"cpu": "12%", "temp": "48°C", "mem": "25%", "mem_used": "2.0/8.0 GB", "fan_rpm": "2950",
 		"ip": "192.168.178.42", "hostname": "radio-pi", "uptime": "3d 4h", "time": "09:05",
 		"date": "2026-12-12", "disk": "41.0/238.0 GB", "var": "Daft Punk",
+		// eth0 and wlan0 together, without wg0.
+		"net_rx": "12.3 Mb/s", "net_tx": "852 kb/s",
 	}
 	for _, name := range config.OLEDPlaceholders {
 		p := config.TextPart{Name: name}
@@ -145,5 +155,39 @@ func TestUptimeFormat(t *testing.T) {
 		if got := uptime(d); got != want {
 			t.Errorf("uptime(%v) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+func TestTrafficValues(t *testing.T) {
+	for _, tc := range []struct {
+		bps  float64
+		want string
+	}{
+		{0, "0 b/s"}, {999, "999 b/s"}, {999.6, "1.0 kb/s"}, {850e3, "850 kb/s"}, {12_345_678, "12.3 Mb/s"},
+		{99.96e6, "100 Mb/s"}, {1.2e9, "1.2 Gb/s"}, {math.NaN(), "--"},
+	} {
+		if got := bitrate(tc.bps); got != tc.want {
+			t.Errorf("bitrate(%v) = %q; want %q", tc.bps, got, tc.want)
+		}
+	}
+	s := sample()
+	for _, tc := range []struct{ text, want string }{
+		{"{net_rx:wg0}", "96.0 kb/s"},
+		{"{net_tx:eth0}", "850 kb/s"},
+		{"{net_rx:eth9}", "--"},
+	} {
+		if got := fillText(tc.text, s, Options{}, 0); got != tc.want {
+			t.Errorf("%s = %q; want %q", tc.text, got, tc.want)
+		}
+	}
+	// One of the Pi's own interfaces unknown: the total is unknown.
+	s.Net[1].RxBps = math.NaN()
+	if got := fillText("{net_rx}", s, Options{}, 0); got != "--" {
+		t.Errorf("with wlan0 unknown: %q; want --", got)
+	}
+	// Only WireGuard: no total.
+	s.Net = s.Net[2:]
+	if got := fillText("{net_tx}", s, Options{}, 0); got != "--" {
+		t.Errorf("without the Pi's own interfaces: %q; want --", got)
 	}
 }

@@ -64,16 +64,14 @@ func newRig(t *testing.T) *rig {
 				s := oled.Unknown()
 				s.TempC, s.CPUPercent = 45.5, 12
 				s.IPs = []stats.IP{{Interface: "eth0", Addr: "192.168.1.2"}}
+				s.Net = []stats.Rate{
+					{Interface: "eth0", Kind: stats.KindEthernet, Physical: true, RxBps: 1234.4, TxBps: 56.6},
+					{Interface: "wg0", Kind: stats.KindVPN, RxBps: math.NaN(), TxBps: math.NaN()},
+				}
 				return s
 			},
 			FanStep:  func() (int, error) { return 1, nil },
 			CaseFans: func() (bool, bool) { return true, true },
-			Traffic: func(time.Time) []stats.Rate {
-				return []stats.Rate{
-					{Interface: "eth0", Kind: stats.KindEthernet, Physical: true, RxBps: 1234.4, TxBps: 56.6},
-					{Interface: "wg0", Kind: stats.KindVPN, RxBps: math.NaN(), TxBps: math.NaN()},
-				}
-			},
 		},
 		Power:    r.power,
 		Restart:  func() { r.restarts <- struct{}{} },

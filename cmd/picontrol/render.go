@@ -102,5 +102,10 @@ func exampleSnapshot(now time.Time) oled.Snapshot {
 		Hostname: "picontrol",
 		Uptime:   76*time.Hour + 12*time.Minute,
 		Now:      now,
+		Net: []stats.Rate{
+			{Interface: "eth0", Kind: stats.KindEthernet, Physical: true, RxBps: 12.3e6, TxBps: 850e3},
+			{Interface: "wlan0", Kind: stats.KindWiFi, Physical: true, RxBps: 0, TxBps: 0},
+			{Interface: "wg0", Kind: stats.KindVPN, RxBps: 96e3, TxBps: 240e3},
+		},
 	}
 }

@@ -174,7 +174,6 @@ func newServer(store *config.Store, h hat.Info, fan *cpufan.Fan, caseFans *contr
 	src := web.StatusSource{
 		Sample:   control.NewSampler("/", fan).Sample,
 		CaseFans: caseFans.On,
-		Traffic:  stats.NewTraffic("/").Read,
 	}
 	if fan != nil && fan.HasFan() {
 		src.FanStep, src.FanMaxStep = fan.Step, fan.MaxStep

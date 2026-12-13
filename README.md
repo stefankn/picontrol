@@ -24,7 +24,7 @@ This is an unofficial project. It isn't affiliated with or endorsed by SunFounde
 - **One binary.** A statically linked `linux/arm64` executable, a systemd unit and a JSON config file.
 - **Your fan curve.** Set the four CPU fan temperatures yourself. picontrol writes them to the kernel's thermal trip points, so the kernel keeps controlling the fan even if picontrol stops. The case fans follow the same steps.
 - **Live changes.** Settings changed in the web UI apply at once, without a restart.
-- **Your own OLED pages.** Lay out text, icons, bars, lines and boxes with live values such as `{cpu}`, `{temp}` or `{ip}`, through the API (see [Custom OLED pages](#custom-oled-pages)).
+- **Your own OLED pages.** Lay out text, icons, bars, lines and boxes with live values such as `{cpu}`, `{temp}`, `{ip}` or `{net_rx}`, through the API (see [Custom OLED pages](#custom-oled-pages)).
 - **Least privilege.** It runs as its own user, not as root. Only the thermal trip point files are made writable for it.
 - **Web UI** with these screens:
   - **Status:** temperatures, fan speeds, CPU, memory, disk and IP addresses.
@@ -205,7 +205,7 @@ curl -X POST -H 'Content-Type: application/json' http://pi.local:8081/api/system
 
 The Display screen has an editor for them: add and arrange elements, pick live values, and see the page as the display will draw it before you save. The same can be done through the API, as below. `picontrol render -png < request.json > page.png` draws a page with example values on any machine, without a Pi.
 
-Besides the four built-in pages, `oled.custom_pages` holds pages of your own, by name. `oled.pages` shows one as `custom:<name>`. A page is a list of elements, drawn in order on the 128×64 screen:
+Besides the five built-in pages, `oled.custom_pages` holds pages of your own, by name. `oled.pages` shows one as `custom:<name>`. A page is a list of elements, drawn in order on the 128×64 screen:
 
 ```sh
 curl -X PATCH -H 'Content-Type: application/json' http://pi.local:8081/api/config -d '{"oled": {
@@ -227,7 +227,7 @@ curl -X PATCH -H 'Content-Type: application/json' http://pi.local:8081/api/confi
 | `line` | from `x`, `y` to `x2`, `y2` |
 | `rect` | `x`, `y`, `w`, `h`, `fill` |
 
-Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}`, `{disk:<name>}`, such as `{disk:sda}`, and `{var:<name>}`, a variable set through the API (see below). A value that isn't known or set shows `--`; `{{` and `}}` are braces. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
+Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}`, `{disk:<name>}`, such as `{disk:sda}`, `{net_rx}` and `{net_tx}` (what the Pi receives and sends, such as `12.3 Mb/s`; `{net_rx:wg0}` for one interface), and `{var:<name>}`, a variable set through the API (see below). A value that isn't known or set shows `--`; `{{` and `}}` are braces. The font has arrows, so `↓{net_rx} ↑{net_tx}` fits on one line at size 14. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
 
 Text that is wider than its box is cut off, unless `overflow` says otherwise. The box runs from `x` to the right edge for left-aligned text (from the left edge to `x` for `right`, both sides of `x` for `center`); `w` makes it `x` to `x+w`, with `align` inside it, so text can sit beside an icon without running over it. With `"overflow": "scroll"`, text that doesn't fit pauses for 2 s, then runs left and comes round again, like a car radio's display; it starts over when the text changes, and the display redraws 10 times a second while it moves. With `"overflow": "shrink"`, it is drawn in smaller type, down to 10 px.
 

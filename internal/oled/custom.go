@@ -108,6 +108,10 @@ func value(p config.TextPart, s Snapshot, opt Options, t time.Duration) string {
 		if d, ok := findDisk(s.Disks, p.Arg); ok {
 			return sizes(d.Used, d.Total)
 		}
+	case "net_rx":
+		return bitrate(findRate(s.Net, p.Arg, func(r stats.Rate) float64 { return r.RxBps }))
+	case "net_tx":
+		return bitrate(findRate(s.Net, p.Arg, func(r stats.Rate) float64 { return r.TxBps }))
 	case "var":
 		if v := s.Vars[p.Arg]; v != "" {
 			return v
@@ -134,6 +138,26 @@ func barValue(v string, s Snapshot) float64 {
 		return d.Percent
 	}
 	return math.NaN()
+}
+
+// findRate returns one rate of the interface called name, or for "" the
+// sum of the Pi's own interfaces, which WireGuard's traffic also crosses.
+// NaN when unknown.
+func findRate(rates []stats.Rate, name string, of func(stats.Rate) float64) float64 {
+	sum, n := 0.0, 0
+	for _, r := range rates {
+		switch {
+		case name != "" && r.Interface == name:
+			return of(r)
+		case name == "" && r.Physical:
+			sum += of(r) // NaN stays NaN
+			n++
+		}
+	}
+	if n == 0 {
+		return math.NaN()
+	}
+	return sum
 }
 
 // findDisk returns the disk called name, or the root disk for "".

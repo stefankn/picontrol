@@ -368,8 +368,8 @@ func (r *oledRunner) close() {
 	r.retryAt = time.Time{}
 }
 
-// Sampler collects the OLED's figures. CPU use is measured between
-// samples; IPs and disks are read at most every 5 s.
+// Sampler collects the OLED's figures. CPU use and network traffic are
+// measured between samples; IPs and disks are read at most every 5 s.
 type Sampler struct {
 	root string
 	cpu  *stats.CPU
@@ -382,12 +382,15 @@ type Sampler struct {
 	slowAt time.Time
 	ips    []stats.IP
 	disks  []stats.Disk
+
+	// traffic measures between this Sampler's own samples.
+	traffic *stats.Traffic
 }
 
 // NewSampler reads from root ("/" outside tests); fan may be nil.
 func NewSampler(root string, fan *cpufan.Fan) *Sampler {
 	host, _ := os.Hostname()
-	return &Sampler{root: root, cpu: stats.NewCPU(root), fan: fan, hostname: host}
+	return &Sampler{root: root, cpu: stats.NewCPU(root), fan: fan, hostname: host, traffic: stats.NewTraffic(root)}
 }
 
 // Sample returns the current figures; any that can't be read are missing.
@@ -421,5 +424,6 @@ func (s *Sampler) Sample() oled.Snapshot {
 		}
 	}
 	snap.IPs, snap.Disks = s.ips, s.disks
+	snap.Net = s.traffic.Read(snap.Now)
 	return snap
 }

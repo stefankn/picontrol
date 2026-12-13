@@ -25,6 +25,9 @@ type Snapshot struct {
 	Uptime     time.Duration     // -1 when unknown
 	Now        time.Time         // zero when unknown
 	Vars       map[string]string // set through the API; see Vars
+	// Net is the traffic of the Pi's own interfaces and WireGuard; nil when
+	// unknown.
+	Net []stats.Rate
 }
 
 // Unknown returns a Snapshot with every figure missing.
@@ -49,7 +52,7 @@ type Options struct {
 // be used by two goroutines at once.
 var renderMu sync.Mutex
 
-// Render draws page ("mix", "performance", "ips", "disk" or
+// Render draws page ("mix", "performance", "ips", "disk", "traffic" or
 // "custom:<name>" from opt.Custom) t after it was first shown; t picks
 // which IPs or disks are on screen. An unknown page is blank. It is safe to
 // call from several goroutines.
@@ -74,6 +77,8 @@ func RenderFrame(page string, s Snapshot, opt Options, t time.Duration) (img *im
 		ips(c, s, opt, t)
 	case "disk":
 		disks(c, s, opt, t)
+	case "traffic":
+		traffic(c, s)
 	default:
 		if name, ok := strings.CutPrefix(page, config.OLEDCustomPrefix); ok {
 			moving = custom(c, name, opt.Custom[name], s, opt, t)
@@ -156,6 +161,22 @@ func disks(c canvas, s Snapshot, opt Options, t time.Duration) {
 	}
 }
 
+// traffic: what the Pi's own interfaces receive and send, the same total
+// as {net_rx} and {net_tx}.
+func traffic(c canvas, s Snapshot) {
+	rx := findRate(s.Net, "", func(r stats.Rate) float64 { return r.RxBps })
+	tx := findRate(s.Net, "", func(r stats.Rate) float64 { return r.TxBps })
+	arrowReading(c, 0, "↓", "RECEIVED", bitrate(rx))
+	arrowReading(c, 33, "↑", "SENT", bitrate(tx))
+}
+
+// arrowReading draws a large arrow, a small label and a value beside it.
+func arrowReading(c canvas, y int, arrow, label, value string) {
+	c.text(0, y+2, 24, arrow)
+	c.text(24, y+1, 10, label)
+	c.text(min(24, Width-textWidth(16, value)), y+12, 16, value)
+}
+
 // reading draws an icon, a small label and a value beside it. The value is
 // moved left if it would run off the screen.
 func reading(c canvas, x, y int, ic icon, label, value string, size int) {
@@ -209,6 +230,24 @@ func percent(p float64) string {
 		return "--"
 	}
 	return fmt.Sprintf("%d%%", int(math.Round(min(max(p, 0), 100))))
+}
+
+// bitrate formats bits per second in decimal units, as link speeds are:
+// "850 kb/s", "12.3 Mb/s"; "--" for NaN.
+func bitrate(bps float64) string {
+	if math.IsNaN(bps) {
+		return "--"
+	}
+	units := []string{"b/s", "kb/s", "Mb/s", "Gb/s"}
+	i := 0
+	for bps >= 999.5 && i < len(units)-1 {
+		bps /= 1000
+		i++
+	}
+	if i == 0 || bps >= 99.95 {
+		return fmt.Sprintf("%.0f %s", bps, units[i])
+	}
+	return fmt.Sprintf("%.1f %s", bps, units[i])
 }
 
 func memPercent(s Snapshot) string {

@@ -46,6 +46,8 @@ func TestParseText(t *testing.T) {
 		{"cpu}", nil, true},
 		{"{cpu:0}", nil, true},
 		{"{disk:}", nil, true},
+		{"{net_rx} {net_tx:eth0}", []TextPart{{Name: "net_rx"}, {Literal: " "}, {Name: "net_tx", Arg: "eth0"}}, false},
+		{"{net_rx:}", nil, true},
 		{"{}", nil, true},
 		{"{var:artist} - {var:title_2}", []TextPart{{Name: "var", Arg: "artist"}, {Literal: " - "}, {Name: "var", Arg: "title_2"}}, false},
 		{"{var}", nil, true},

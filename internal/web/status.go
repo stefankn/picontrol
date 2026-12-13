@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/stefankn/picontrol/internal/oled"
-	"github.com/stefankn/picontrol/internal/stats"
 )
 
 // Status is what the API reports about the hardware and the system, once a
@@ -73,17 +72,15 @@ type IP struct {
 // StatusSource collects a Status from the drivers. Any of its functions may
 // be nil, which leaves its values null.
 type StatusSource struct {
-	// Sample reads CPU, memory, temperature, fan RPM, IPs and disks, such
-	// as control.Sampler.Sample. CPU use is measured between calls.
+	// Sample reads CPU, memory, temperature, fan RPM, IPs, disks and
+	// network traffic, such as control.Sampler.Sample. CPU use and traffic
+	// are measured between calls.
 	Sample func() oled.Snapshot
 	// FanStep and FanMaxStep read the CPU fan; nil without a pwm-fan.
 	FanStep    func() (int, error)
 	FanMaxStep func() (int, error)
 	// CaseFans reports the case fans' state, such as control.CaseFans.On.
 	CaseFans func() (on, known bool)
-	// Traffic measures the interfaces' traffic since its previous call,
-	// such as (*stats.Traffic).Read.
-	Traffic func(time.Time) []stats.Rate
 }
 
 // Collect reads everything once.
@@ -113,6 +110,9 @@ func (s StatusSource) collect() (Status, oled.Snapshot) {
 		for _, ip := range snap.IPs {
 			st.IPs = append(st.IPs, IP{Interface: ip.Interface, Addr: ip.Addr, WiFi: ip.WiFi})
 		}
+		for _, r := range snap.Net {
+			st.Network = append(st.Network, NetRate{Interface: r.Interface, Kind: r.Kind, Physical: r.Physical, RxBps: whole(r.RxBps), TxBps: whole(r.TxBps)})
+		}
 	}
 	if s.FanStep != nil {
 		st.CPUFan.Present = true
@@ -124,11 +124,6 @@ func (s StatusSource) collect() (Status, oled.Snapshot) {
 	if s.CaseFans != nil {
 		if on, known := s.CaseFans(); known {
 			st.CaseFans.On = &on
-		}
-	}
-	if s.Traffic != nil {
-		for _, r := range s.Traffic(st.Time) {
-			st.Network = append(st.Network, NetRate{Interface: r.Interface, Kind: r.Kind, Physical: r.Physical, RxBps: whole(r.RxBps), TxBps: whole(r.TxBps)})
 		}
 	}
 	return st, snap

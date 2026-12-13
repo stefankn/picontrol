@@ -59,7 +59,7 @@ const allowed = {
   temperature_units: ['C', 'F'],
   led_styles: ['solid', 'breathing', 'flow', 'flow_reverse', 'rainbow', 'rainbow_reverse', 'hue_cycle'],
   oled_rotations: [0, 180],
-  oled_pages: ['mix', 'performance', 'ips', 'disk'],
+  oled_pages: ['mix', 'performance', 'ips', 'disk', 'traffic'],
   // Copied from internal/config/config.go.
   oled_element_types: ['text', 'icon', 'bar', 'line', 'rect'],
   oled_icons: ['cpu', 'temp', 'ram', 'fan', 'lan', 'wifi', 'error', 'power', 'sd', 'nvme', 'usb', 'cpu_small', 'temp_small', 'ram_small'],

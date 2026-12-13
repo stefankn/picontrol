@@ -33,6 +33,11 @@ type Traffic struct {
 	kinds map[string]ifKind  // by name, checked against the ifindex
 }
 
+// maxGap is the longest time between readings that gives a rate: after a
+// longer one, such as while the OLED slept, an average over the gap would
+// mislead.
+const maxGap = 5 * time.Second
+
 type reading struct {
 	ifindex string
 	rx, tx  uint64
@@ -51,8 +56,9 @@ func NewTraffic(root string) *Traffic {
 }
 
 // Read reads the counters and returns each interface's rates since the
-// previous Read; NaN for the first, for an interface new since, and for a
-// counter that went down (an interface made again).
+// previous Read; NaN for the first, for an interface new since, for a
+// counter that went down (an interface made again), and after more than
+// maxGap.
 func (t *Traffic) Read(now time.Time) []Rate {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -91,7 +97,7 @@ func (t *Traffic) Read(now time.Time) []Rate {
 		seen[e.Name()] = cur
 		r := Rate{Interface: e.Name(), Kind: k.kind, Physical: k.physical, RxBps: math.NaN(), TxBps: math.NaN()}
 		prev, ok := t.prev[e.Name()]
-		if dt := now.Sub(prev.at).Seconds(); ok && prev.ifindex == ifindex && dt > 0 && rx >= prev.rx && tx >= prev.tx {
+		if dt := now.Sub(prev.at).Seconds(); ok && prev.ifindex == ifindex && dt > 0 && dt <= maxGap.Seconds() && rx >= prev.rx && tx >= prev.tx {
 			r.RxBps = float64(rx-prev.rx) * 8 / dt
 			r.TxBps = float64(tx-prev.tx) * 8 / dt
 		}

@@ -63,10 +63,12 @@ func placeholder(s string) (TextPart, error) {
 	switch {
 	case name == "var" && !VarNameRE.MatchString(arg):
 		return TextPart{}, fmt.Errorf("{%s} needs a variable name after the colon: 1 to 32 of a-z, 0-9 and _, such as {var:artist}", s)
-	case hasArg && name != "disk" && name != "var":
+	case hasArg && name != "disk" && name != "var" && name != "net_rx" && name != "net_tx":
 		return TextPart{}, fmt.Errorf("{%s} takes no argument", name)
 	case hasArg && name == "disk" && arg == "":
 		return TextPart{}, fmt.Errorf("{%s} needs a disk name after the colon, such as {disk:sda}", s)
+	case hasArg && arg == "":
+		return TextPart{}, fmt.Errorf("{%s} needs an interface name after the colon, such as {%s:eth0}", s, name)
 	}
 	return TextPart{Name: name, Arg: arg}, nil
 }

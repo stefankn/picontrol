@@ -382,7 +382,7 @@ export interface components {
             /** @description The element types of custom pages. */
             oled_element_types: string[];
             oled_icons: string[];
-            /** @description Placeholder names for text; disk takes an optional disk name and var a variable's name. */
+            /** @description Placeholder names for text; disk takes an optional disk name, net_rx and net_tx an optional interface name, and var a variable's name. */
             oled_placeholders: string[];
             oled_text_aligns: string[];
             oled_text_overflows: string[];
@@ -398,7 +398,7 @@ export interface components {
         /** @enum {integer} */
         OLEDRotation: 0 | 180;
         /** @enum {string} */
-        OLEDBuiltinPage: "mix" | "performance" | "ips" | "disk";
+        OLEDBuiltinPage: "mix" | "performance" | "ips" | "disk" | "traffic";
         /**
          * @description A built-in page, or `custom:<name>` for a page in `oled.custom_pages`.
          * @example mix
@@ -472,7 +472,7 @@ export interface components {
              */
             overflow?: "clip" | "scroll" | "shrink";
             /**
-             * @description text: what to show. Placeholders in braces show live values: {cpu}, {temp}, {mem} (percentages and the temperature in `temperature_unit`), {mem_used}, {fan_rpm}, {ip} (each IP in turn, every `scroll_interval_s`), {hostname}, {uptime}, {time} (15:04), {date} (2006-01-02), {disk} (the root disk's use) and {disk:<name>}, such as {disk:sda}, and {var:<name>}, a variable set with PATCH /api/oled/vars. A value that isn't known or set shows "--". Write {{ and }} for braces.
+             * @description text: what to show. Placeholders in braces show live values: {cpu}, {temp}, {mem} (percentages and the temperature in `temperature_unit`), {mem_used}, {fan_rpm}, {ip} (each IP in turn, every `scroll_interval_s`), {hostname}, {uptime}, {time} (15:04), {date} (2006-01-02), {disk} (the root disk's use) and {disk:<name>}, such as {disk:sda}, {net_rx} and {net_tx} (the traffic received and sent by the Pi's own interfaces, such as "12.3 Mb/s") and {net_rx:<interface>}, such as {net_rx:wg0}, and {var:<name>}, a variable set with PATCH /api/oled/vars. A value that isn't known or set shows "--". Write {{ and }} for braces; ↓ and ↑ are in the font.
              * @example CPU {cpu}  {temp}
              */
             text?: string;

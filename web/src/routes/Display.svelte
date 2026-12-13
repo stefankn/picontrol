@@ -19,6 +19,7 @@
     performance: ['Performance', 'CPU use, temperature, memory and fan speed'],
     ips: ['Network', 'The IP addresses, three at a time'],
     disk: ['Disks', 'The use of each disk, three at a time'],
+    traffic: ['Traffic', 'What the Pi receives and sends'],
   };
 
   // Custom pages are listed as custom:<name>.

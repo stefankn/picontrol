@@ -146,7 +146,7 @@ var (
 	// OLEDRotations has no 90 or 270: the 128×64 screen would need portrait
 	// layouts, and SunFounder's driver only turns it by 180° too.
 	OLEDRotations = []int{0, 180}
-	OLEDPages     = []string{"mix", "performance", "ips", "disk"}
+	OLEDPages     = []string{"mix", "performance", "ips", "disk", "traffic"}
 	// OLEDCustomPrefix starts a custom page's entry in Pages.
 	OLEDCustomPrefix  = "custom:"
 	OLEDElementTypes  = []string{"text", "icon", "bar", "line", "rect"}
@@ -157,9 +157,10 @@ var (
 		"lan", "wifi", "error", "power", "sd", "nvme", "usb", "cpu_small", "temp_small", "ram_small", // 20 px
 	}
 	// OLEDPlaceholders may appear in braces in a text element. "disk" may
-	// take a disk's name, {disk:sda}; "var" must take a variable's name,
+	// take a disk's name, {disk:sda}, and "net_rx" and "net_tx" an
+	// interface's, {net_rx:wg0}; "var" must take a variable's name,
 	// {var:artist}.
-	OLEDPlaceholders = []string{"cpu", "temp", "mem", "mem_used", "fan_rpm", "ip", "hostname", "uptime", "time", "date", "disk", "var"}
+	OLEDPlaceholders = []string{"cpu", "temp", "mem", "mem_used", "fan_rpm", "ip", "hostname", "uptime", "time", "date", "disk", "net_rx", "net_tx", "var"}
 	// OLEDBarValues are what a bar can show, besides "disk:<name>".
 	OLEDBarValues  = []string{"cpu", "mem", "disk"}
 	ButtonGestures = []string{"click", "double_click", "long_press", "long_press_released"}

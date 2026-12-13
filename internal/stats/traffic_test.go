@@ -62,6 +62,15 @@ func TestTraffic(t *testing.T) {
 		t.Errorf("no time between reads %+v; want NaN", r)
 	}
 
+	// A reading long after the previous: no average over the gap.
+	counters(eth, 2000, 2000)
+	tr.Read(at.Add(3*time.Second + time.Millisecond))
+	counters(eth, 9000, 9000)
+	if r := tr.Read(at.Add(10 * time.Second))[0]; !math.IsNaN(r.RxBps) {
+		t.Errorf("after a gap of 7 s %+v; want NaN", r)
+	}
+	at = at.Add(7 * time.Second) // the next read is 1 s after this one
+
 	// wg0 goes, wlan0 comes.
 	if err := os.Remove(filepath.Join(root, "sys/class/net/wg0")); err != nil {
 		t.Fatal(err)

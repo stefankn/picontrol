@@ -596,7 +596,7 @@ components:
         oled_element_types: { type: array, items: { type: string }, description: The element types of custom pages. }
         oled_icons: { type: array, items: { type: string } }
         oled_placeholders:
-          description: Placeholder names for text; disk takes an optional disk name and var a variable's name.
+          description: Placeholder names for text; disk takes an optional disk name, net_rx and net_tx an optional interface name, and var a variable's name.
           type: array
           items: { type: string }
         oled_text_aligns: { type: array, items: { type: string } }
@@ -610,11 +610,11 @@ components:
       type: string
       enum: [solid, breathing, flow, flow_reverse, rainbow, rainbow_reverse, hue_cycle]
     OLEDRotation: { type: integer, enum: [0, 180] }
-    OLEDBuiltinPage: { type: string, enum: [mix, performance, ips, disk] }
+    OLEDBuiltinPage: { type: string, enum: [mix, performance, ips, disk, traffic] }
     OLEDPage:
       description: A built-in page, or `custom:<name>` for a page in `oled.custom_pages`.
       type: string
-      pattern: "^(mix|performance|ips|disk|custom:[a-z0-9][a-z0-9_-]{0,31})$"
+      pattern: "^(mix|performance|ips|disk|traffic|custom:[a-z0-9][a-z0-9_-]{0,31})$"
       examples: [mix, "custom:home"]
     OLEDRenderRequest:
       type: object
@@ -732,9 +732,12 @@ components:
             `temperature_unit`), {mem_used}, {fan_rpm}, {ip} (each IP in
             turn, every `scroll_interval_s`), {hostname}, {uptime}, {time}
             (15:04), {date} (2006-01-02), {disk} (the root disk's use) and
-            {disk:<name>}, such as {disk:sda}, and {var:<name>}, a
-            variable set with PATCH /api/oled/vars. A value that isn't known
-            or set shows "--". Write {{ and }} for braces.
+            {disk:<name>}, such as {disk:sda}, {net_rx} and {net_tx} (the
+            traffic received and sent by the Pi's own interfaces, such as
+            "12.3 Mb/s") and {net_rx:<interface>}, such as {net_rx:wg0},
+            and {var:<name>}, a variable set with PATCH /api/oled/vars. A
+            value that isn't known or set shows "--". Write {{ and }} for
+            braces; ↓ and ↑ are in the font.
           examples: ["CPU {cpu}  {temp}"]
         icon:
           type: string
