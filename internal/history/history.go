@@ -20,12 +20,15 @@ type Sample struct {
 	FanStep  int8    // the CPU fan's step
 	RPM      int32   // the CPU fan's speed
 	CaseFans int8    // 1 on, 0 off
+	// NetRx and NetTx are the traffic of the Pi's own interfaces in bits
+	// per second.
+	NetRx, NetTx float32
 }
 
 // Unknown returns a Sample at time t with every value unknown.
 func Unknown(t int64) Sample {
 	nan := float32(math.NaN())
-	return Sample{Time: t, TempC: nan, CPU: nan, Mem: nan, FanStep: -1, RPM: -1, CaseFans: -1}
+	return Sample{Time: t, TempC: nan, CPU: nan, Mem: nan, FanStep: -1, RPM: -1, CaseFans: -1, NetRx: nan, NetTx: nan}
 }
 
 // Ring holds the newest Capacity samples. It is safe for concurrent use.

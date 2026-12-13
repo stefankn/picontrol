@@ -30,6 +30,18 @@ export function bytes(n: number): string {
   return `${n.toFixed(i === 0 || n >= 100 ? 0 : 1)} ${units[i]}`;
 }
 
+/** Formats bits per second in decimal units, as link speeds are: "850 kb/s", "12.3 Mb/s". */
+export function bitrate(bps: number | null | undefined): string {
+  if (bps == null) return '–';
+  const units = ['b/s', 'kb/s', 'Mb/s', 'Gb/s'];
+  let i = 0;
+  while (bps >= 1000 && i < units.length - 1) {
+    bps /= 1000;
+    i++;
+  }
+  return `${bps.toFixed(i === 0 || bps >= 100 ? 0 : 1)} ${units[i]}`;
+}
+
 export function percent(p: number | null | undefined): string {
   return p == null ? '–' : `${p.toFixed(0)} %`;
 }

@@ -63,3 +63,10 @@ func TestRangeCopies(t *testing.T) {
 		t.Error("Range shares memory with the ring")
 	}
 }
+
+func TestUnknown(t *testing.T) {
+	s := Unknown(7)
+	if s.Time != 7 || !math.IsNaN(float64(s.TempC)) || !math.IsNaN(float64(s.NetRx)) || !math.IsNaN(float64(s.NetTx)) || s.RPM != -1 {
+		t.Errorf("Unknown(7) = %+v", s)
+	}
+}

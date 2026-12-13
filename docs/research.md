@@ -292,4 +292,5 @@ What works with picontrol on it (with `pironman5` stopped and disabled):
 - The "Check now" button on the System page (not in a release yet).
 - The Processes screen against `top`, the unit and container badges from `/proc/<pid>/cgroup`, and picontrol's CPU use while the screen is open.
 - The Wi-Fi signal from `/proc/net/wireless`, with wlan0 connected.
+- The traffic rates from the `statistics/rx_bytes` and `tx_bytes` counters, against `sar -n DEV 1`.
 - The Network screen: that sock_diag answers the `picontrol` user inside the unit's sandbox (otherwise TCP falls back to `/proc/net/tcp` and the owners are only inferred, with a warning in the log), and the list against `sudo ss -tulpen`.

@@ -885,7 +885,7 @@ components:
 
     History:
       type: object
-      required: [interval_s, time, temperature_c, cpu_percent, memory_percent, fan_step, fan_rpm, case_fans_on]
+      required: [interval_s, time, temperature_c, cpu_percent, memory_percent, fan_step, fan_rpm, case_fans_on, net_rx_bps, net_tx_bps]
       properties:
         interval_s: { type: number, description: The time between two samples, in seconds. }
         time:
@@ -913,9 +913,20 @@ components:
         case_fans_on:
           type: array
           items: { type: [boolean, "null"] }
+        net_rx_bps:
+          description: >
+            The traffic received by the Pi's own interfaces (Ethernet,
+            Wi-Fi), in bits per second. WireGuard's and containers' traffic
+            crosses them too, so it is counted once.
+          type: array
+          items: { type: [number, "null"], minimum: 0 }
+        net_tx_bps:
+          description: The traffic sent by the Pi's own interfaces, in bits per second.
+          type: array
+          items: { type: [number, "null"], minimum: 0 }
     Status:
       type: object
-      required: [time, temperature_c, cpu_fan, case_fans, cpu_percent, memory, disks, ips]
+      required: [time, temperature_c, cpu_fan, case_fans, cpu_percent, memory, disks, ips, network]
       properties:
         time: { type: string, format: date-time }
         temperature_c: { type: [number, "null"], description: CPU temperature in °C. }
@@ -940,6 +951,20 @@ components:
             - type: "null"
         disks: { type: array, items: { $ref: "#/components/schemas/Disk" } }
         ips: { type: array, items: { $ref: "#/components/schemas/IP" } }
+        network:
+          description: The traffic of the Pi's own interfaces and of WireGuard; not of bridges and containers' links.
+          type: array
+          items: { $ref: "#/components/schemas/NetRate" }
+    NetRate:
+      description: An interface's traffic over the last second.
+      type: object
+      required: [interface, kind, physical, rx_bps, tx_bps]
+      properties:
+        interface: { type: string, examples: [eth0] }
+        kind: { type: string, enum: [ethernet, wifi, vpn, bridge, virtual, veth] }
+        physical: { type: boolean, description: "One of the Pi's own interfaces." }
+        rx_bps: { type: [number, "null"], minimum: 0, description: Received, in bits per second; null until there are two readings. }
+        tx_bps: { type: [number, "null"], minimum: 0, description: Sent, in bits per second. }
     Memory:
       description: RAM use in bytes.
       type: object

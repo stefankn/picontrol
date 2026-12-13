@@ -160,17 +160,13 @@ func readInterface(dir string) (Interface, bool) {
 		n, _ := strconv.Atoi(read(f))
 		return n
 	}
-	typ := read("type")
-	if typ == "" || typ == "772" { // ARPHRD_LOOPBACK
+	kind, physical, ok := classify(dir)
+	if !ok {
 		return Interface{}, false
 	}
-	// /sys/class/net/eth0 links to the device, under /devices/platform/...
-	// for the Pi's own; the kernel's are under /devices/virtual/net.
-	target, err := os.Readlink(dir)
-	physical := err == nil && !strings.Contains(target, "/devices/virtual/")
 	ifc := Interface{
 		Name:     name,
-		Kind:     kindOf(name, physical, readUevent(filepath.Join(dir, "uevent"))["DEVTYPE"]),
+		Kind:     kind,
 		Physical: physical,
 		State:    read("operstate"),
 		Carrier:  read("carrier") == "1",
@@ -192,6 +188,21 @@ func readInterface(dir string) (Interface, bool) {
 	ifc.RX = Counters{stat("rx_bytes"), stat("rx_packets"), stat("rx_errors"), stat("rx_dropped")}
 	ifc.TX = Counters{stat("tx_bytes"), stat("tx_packets"), stat("tx_errors"), stat("tx_dropped")}
 	return ifc, true
+}
+
+// classify tells an interface's kind and whether it is one of the Pi's own
+// devices. ok is false for the loopback and for an interface that is gone.
+func classify(dir string) (kind string, physical, ok bool) {
+	typ, err := os.ReadFile(filepath.Join(dir, "type"))
+	if t := strings.TrimSpace(string(typ)); err != nil || t == "772" { // ARPHRD_LOOPBACK
+		return "", false, false
+	}
+	// /sys/class/net/eth0 links to the device, under /devices/platform/...
+	// for the Pi's own; the kernel's are under /devices/virtual/net.
+	target, err := os.Readlink(dir)
+	physical = err == nil && !strings.Contains(target, "/devices/virtual/")
+	name := filepath.Base(dir)
+	return kindOf(name, physical, readUevent(filepath.Join(dir, "uevent"))["DEVTYPE"]), physical, true
 }
 
 // kindOf tells the kind from the uevent's DEVTYPE: "wlan", "bridge",

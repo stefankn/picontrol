@@ -597,6 +597,10 @@ export interface components {
             /** @description The CPU fan's speed. */
             fan_rpm: (number | null)[];
             case_fans_on: (boolean | null)[];
+            /** @description The traffic received by the Pi's own interfaces (Ethernet, Wi-Fi), in bits per second. WireGuard's and containers' traffic crosses them too, so it is counted once. */
+            net_rx_bps: (number | null)[];
+            /** @description The traffic sent by the Pi's own interfaces, in bits per second. */
+            net_tx_bps: (number | null)[];
         };
         Status: {
             /** Format: date-time */
@@ -619,6 +623,21 @@ export interface components {
             memory: components["schemas"]["Memory"] | null;
             disks: components["schemas"]["Disk"][];
             ips: components["schemas"]["IP"][];
+            /** @description The traffic of the Pi's own interfaces and of WireGuard; not of bridges and containers' links. */
+            network: components["schemas"]["NetRate"][];
+        };
+        /** @description An interface's traffic over the last second. */
+        NetRate: {
+            /** @example eth0 */
+            interface: string;
+            /** @enum {string} */
+            kind: "ethernet" | "wifi" | "vpn" | "bridge" | "virtual" | "veth";
+            /** @description One of the Pi's own interfaces. */
+            physical: boolean;
+            /** @description Received */
+            rx_bps: number | null;
+            /** @description Sent */
+            tx_bps: number | null;
         };
         /** @description RAM use in bytes. */
         Memory: {

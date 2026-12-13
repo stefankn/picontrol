@@ -68,6 +68,12 @@ func newRig(t *testing.T) *rig {
 			},
 			FanStep:  func() (int, error) { return 1, nil },
 			CaseFans: func() (bool, bool) { return true, true },
+			Traffic: func(time.Time) []stats.Rate {
+				return []stats.Rate{
+					{Interface: "eth0", Kind: stats.KindEthernet, Physical: true, RxBps: 1234.4, TxBps: 56.6},
+					{Interface: "wg0", Kind: stats.KindVPN, RxBps: math.NaN(), TxBps: math.NaN()},
+				}
+			},
 		},
 		Power:    r.power,
 		Restart:  func() { r.restarts <- struct{}{} },
@@ -269,7 +275,7 @@ func TestCheckUpdate(t *testing.T) {
 
 func TestCollectWithoutSources(t *testing.T) {
 	st := StatusSource{Sample: oled.Unknown}.Collect()
-	if st.TemperatureC != nil || st.CPUPercent != nil || st.CPUFan.Present || st.CaseFans.On != nil {
+	if st.TemperatureC != nil || st.CPUPercent != nil || st.CPUFan.Present || st.CaseFans.On != nil || st.Network == nil || len(st.Network) != 0 {
 		t.Errorf("unknown values not null: %+v", st)
 	}
 	if _, err := json.Marshal(st); err != nil { // NaN would fail here
@@ -444,5 +450,17 @@ func TestAllowedHost(t *testing.T) {
 	}
 	if allowedHost("anything", "") {
 		t.Error("an empty hostname allowed a name")
+	}
+}
+
+func TestStatusTraffic(t *testing.T) {
+	r := newRig(t)
+	code, body := r.do("GET", "/api/status", "")
+	var st Status
+	if code != 200 || json.Unmarshal([]byte(body), &st) != nil {
+		t.Fatalf("GET /api/status: %d %s", code, body)
+	}
+	if len(st.Network) != 2 || *st.Network[0].RxBps != 1234 || *st.Network[0].TxBps != 57 || st.Network[1].RxBps != nil {
+		t.Errorf("network %s", body)
 	}
 }

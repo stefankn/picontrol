@@ -196,6 +196,26 @@ export function mockBackend(): Plugin {
   const send = (ws: WebSocket, m: Obj) => ws.send(JSON.stringify(m));
   const broadcast = (m: Obj) => clients.forEach((ws) => send(ws, m));
 
+  // Traffic in bits/s: a background of a few Mb/s and, now and then, a
+  // download of 30 to 60 s at 100 to 300 Mb/s.
+  let rx = 2e6;
+  let tx = 3e5;
+  let burst = 0;
+  let burstRate = 0;
+  function traffic(): Obj[] {
+    rx = Math.min(8e6, Math.max(2e5, rx * (0.85 + Math.random() * 0.3)));
+    tx = Math.min(2e6, Math.max(5e4, tx * (0.85 + Math.random() * 0.3)));
+    if (burst > 0) burst--;
+    else if (Math.random() < 0.002) [burst, burstRate] = [30 + Math.floor(Math.random() * 30), 1e8 + Math.random() * 2e8];
+    const eth = rx + (burst > 0 ? burstRate * (0.9 + Math.random() * 0.2) : 0);
+    const r = (v: number) => Math.round(v);
+    return [
+      { interface: 'eth0', kind: 'ethernet', physical: true, rx_bps: r(eth), tx_bps: r(tx + (burst > 0 ? eth * 0.02 : 0)) },
+      { interface: 'wlan0', kind: 'wifi', physical: true, rx_bps: r(Math.random() * 4e3), tx_bps: r(Math.random() * 2e3) },
+      { interface: 'wg0', kind: 'vpn', physical: false, rx_bps: r(rx * 0.1), tx_bps: r(tx * 0.4) },
+    ];
+  }
+
   function status(at = Date.now()): Obj {
     temp = Math.min(85, Math.max(38, temp + (Math.random() - 0.5) * 1.5));
     cpu = Math.min(100, Math.max(1, cpu + (Math.random() - 0.5) * 8));
@@ -218,6 +238,7 @@ export function mockBackend(): Plugin {
         { interface: 'eth0', addr: '192.168.1.42', wifi: false },
         { interface: 'wlan0', addr: '192.168.1.43', wifi: true },
       ],
+      network: traffic(),
     };
   }
 
@@ -228,6 +249,13 @@ export function mockBackend(): Plugin {
   for (let i = KEEP - 1; i > 0; i--) past.push(status(Date.now() - i * 1000));
   let latest = status();
   past.push(latest);
+
+  /** The traffic of the physical interfaces, as internal/web's toSample sums it. */
+  function physicalSum(st: Obj, key: string): number | null {
+    const phys = (st.network as Obj[]).filter((r) => r.physical);
+    if (!phys.length || phys.some((r) => r[key] == null)) return null;
+    return phys.reduce((n, r) => n + (r[key] as number), 0);
+  }
 
   function historyAnswer(from: number, to: number): Obj {
     const sel = past.filter((st) => {
@@ -244,6 +272,8 @@ export function mockBackend(): Plugin {
       fan_step: sel.map((st) => (st.cpu_fan as Obj).step),
       fan_rpm: sel.map((st) => (st.cpu_fan as Obj).rpm),
       case_fans_on: sel.map((st) => (st.case_fans as Obj).on),
+      net_rx_bps: sel.map((st) => physicalSum(st, 'rx_bps')),
+      net_tx_bps: sel.map((st) => physicalSum(st, 'tx_bps')),
     };
   }
 

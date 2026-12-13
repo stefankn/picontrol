@@ -4,6 +4,13 @@ import type { History, Status } from './types';
 /** How much history the UI keeps: what picontrol keeps (internal/history). */
 export const KEEP_S = 3600;
 
+/** The spans the history charts can show. */
+export const WINDOWS = [
+  { s: 300, label: '5 min' },
+  { s: 900, label: '15 min' },
+  { s: 3600, label: '1 h' },
+];
+
 function empty(): History {
   return {
     interval_s: 1,
@@ -14,10 +21,19 @@ function empty(): History {
     fan_step: [],
     fan_rpm: [],
     case_fans_on: [],
+    net_rx_bps: [],
+    net_tx_bps: [],
   };
 }
 
-const columns = ['time', 'temperature_c', 'cpu_percent', 'memory_percent', 'fan_step', 'fan_rpm', 'case_fans_on'] as const;
+const columns = ['time', 'temperature_c', 'cpu_percent', 'memory_percent', 'fan_step', 'fan_rpm', 'case_fans_on', 'net_rx_bps', 'net_tx_bps'] as const;
+
+/** The traffic of the Pi's own interfaces, as picontrol sums it for its history (internal/web/history.go). */
+function physicalSum(s: Status, key: 'rx_bps' | 'tx_bps'): number | null {
+  const phys = s.network.filter((r) => r.physical);
+  if (!phys.length || phys.some((r) => r[key] == null)) return null;
+  return phys.reduce((n, r) => n + (r[key] ?? 0), 0);
+}
 
 /**
  * The last hour of status samples, in the API's shape: one array per
@@ -57,6 +73,8 @@ class HistoryStore {
     d.fan_step.push(s.cpu_fan.step);
     d.fan_rpm.push(s.cpu_fan.rpm);
     d.case_fans_on.push(s.case_fans.on);
+    d.net_rx_bps.push(physicalSum(s, 'rx_bps'));
+    d.net_tx_bps.push(physicalSum(s, 'tx_bps'));
     this.#publish(d);
   }
 

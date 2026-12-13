@@ -64,3 +64,32 @@ func TestToSampleUnknown(t *testing.T) {
 		t.Errorf("unknown values should be null: %+v", h)
 	}
 }
+
+func TestToSampleTraffic(t *testing.T) {
+	n := func(f float64) *float64 { return &f }
+	st := Status{Time: time.Unix(5, 0), Network: []NetRate{
+		{Interface: "eth0", Physical: true, RxBps: n(1000), TxBps: n(200)},
+		{Interface: "wlan0", Physical: true, RxBps: n(24), TxBps: n(0)},
+		{Interface: "wg0", RxBps: n(1e6), TxBps: n(1e6)},
+	}}
+	s := toSample(st)
+	if s.NetRx != 1024 || s.NetTx != 200 {
+		t.Errorf("rx %v, tx %v; want the physical interfaces only, 1024 and 200", s.NetRx, s.NetTx)
+	}
+	h := newHistory([]history.Sample{s}, 1)
+	if *h.NetRxBps[0] != 1024 || *h.NetTxBps[0] != 200 {
+		t.Errorf("history %v %v", *h.NetRxBps[0], *h.NetTxBps[0])
+	}
+
+	// One physical interface unknown: the total is unknown.
+	st.Network[1].RxBps = nil
+	h = newHistory([]history.Sample{toSample(st)}, 1)
+	if h.NetRxBps[0] != nil || h.NetTxBps[0] != nil {
+		t.Errorf("with wlan0 unknown: %v %v; want null", h.NetRxBps[0], h.NetTxBps[0])
+	}
+	// No physical interface: unknown, not 0.
+	h = newHistory([]history.Sample{toSample(Status{Time: time.Unix(6, 0), Network: st.Network[2:]})}, 1)
+	if h.NetRxBps[0] != nil {
+		t.Errorf("without physical interfaces: %v; want null", *h.NetRxBps[0])
+	}
+}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Thermometer, Fan, Wind, Cpu, MemoryStick, HardDrive, Usb, Wifi, EthernetPort } from '@lucide/svelte';
   import FanHistory from '../lib/FanHistory.svelte';
-  import { history } from '../lib/history.svelte';
+  import { history, WINDOWS } from '../lib/history.svelte';
   import { live } from '../lib/live.svelte';
   import TimeChart from '../lib/TimeChart.svelte';
   import { bytes, percent, temperature } from '../lib/units';
@@ -11,11 +11,6 @@
   const fan = $derived(s?.cpu_fan);
   const h = $derived(history.data);
   const gap = $derived(3 * h.interval_s);
-  const windows = [
-    { s: 300, label: '5 min' },
-    { s: 900, label: '15 min' },
-    { s: 3600, label: '1 h' },
-  ];
   let span = $state(900);
 
   /** The RPM axis: up to the fastest speed in the hour, in thousands. */
@@ -118,7 +113,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="card-title text-base flex-1">History</h2>
         <div class="join">
-          {#each windows as w}
+          {#each WINDOWS as w}
             <button class="btn btn-sm join-item" class:btn-active={span === w.s} onclick={() => (span = w.s)}>
               {w.label}
             </button>

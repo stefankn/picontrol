@@ -21,6 +21,8 @@ type History struct {
 	FanStep       []*int     `json:"fan_step"`
 	FanRPM        []*int     `json:"fan_rpm"`
 	CaseFansOn    []*bool    `json:"case_fans_on"`
+	NetRxBps      []*float64 `json:"net_rx_bps"`
+	NetTxBps      []*float64 `json:"net_tx_bps"`
 }
 
 // toSample turns a status into a history sample.
@@ -47,6 +49,23 @@ func toSample(st Status) history.Sample {
 			s.CaseFans = 1
 		}
 	}
+	// The Pi's own interfaces: the traffic of bridges and WireGuard crosses
+	// them too. Unknown if any of them is.
+	var rx, tx float64
+	n := 0
+	for _, r := range st.Network {
+		if !r.Physical {
+			continue
+		}
+		if r.RxBps == nil || r.TxBps == nil {
+			n = 0
+			break
+		}
+		rx, tx, n = rx+*r.RxBps, tx+*r.TxBps, n+1
+	}
+	if n > 0 {
+		s.NetRx, s.NetTx = float32(rx), float32(tx)
+	}
 	return s
 }
 
@@ -62,6 +81,8 @@ func newHistory(samples []history.Sample, interval float64) History {
 		FanStep:       make([]*int, n),
 		FanRPM:        make([]*int, n),
 		CaseFansOn:    make([]*bool, n),
+		NetRxBps:      make([]*float64, n),
+		NetTxBps:      make([]*float64, n),
 	}
 	for i, s := range samples {
 		h.Time[i] = s.Time
@@ -74,6 +95,8 @@ func newHistory(samples []history.Sample, interval float64) History {
 			on := s.CaseFans == 1
 			h.CaseFansOn[i] = &on
 		}
+		h.NetRxBps[i] = whole(float64(s.NetRx))
+		h.NetTxBps[i] = whole(float64(s.NetTx))
 	}
 	return h
 }

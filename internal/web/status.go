@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stefankn/picontrol/internal/oled"
+	"github.com/stefankn/picontrol/internal/stats"
 )
 
 // Status is what the API reports about the hardware and the system, once a
@@ -19,6 +20,17 @@ type Status struct {
 	Memory       *Memory   `json:"memory"`
 	Disks        []Disk    `json:"disks"`
 	IPs          []IP      `json:"ips"`
+	Network      []NetRate `json:"network"`
+}
+
+// NetRate is an interface's traffic over the last second, in bits per
+// second; null before there are two readings.
+type NetRate struct {
+	Interface string   `json:"interface"`
+	Kind      string   `json:"kind"`
+	Physical  bool     `json:"physical"`
+	RxBps     *float64 `json:"rx_bps"`
+	TxBps     *float64 `json:"tx_bps"`
 }
 
 // CPUFan is the Pi 5's PWM fan. Present is false without a pwm-fan device.
@@ -69,6 +81,9 @@ type StatusSource struct {
 	FanMaxStep func() (int, error)
 	// CaseFans reports the case fans' state, such as control.CaseFans.On.
 	CaseFans func() (on, known bool)
+	// Traffic measures the interfaces' traffic since its previous call,
+	// such as (*stats.Traffic).Read.
+	Traffic func(time.Time) []stats.Rate
 }
 
 // Collect reads everything once.
@@ -80,7 +95,7 @@ func (s StatusSource) Collect() Status {
 // collect reads everything once, and also returns the OLED snapshot the
 // status was made from (oled.Unknown without Sample).
 func (s StatusSource) collect() (Status, oled.Snapshot) {
-	st := Status{Time: time.Now(), Disks: []Disk{}, IPs: []IP{}}
+	st := Status{Time: time.Now(), Disks: []Disk{}, IPs: []IP{}, Network: []NetRate{}}
 	snap := oled.Unknown()
 	if s.Sample != nil {
 		snap = s.Sample()
@@ -111,7 +126,21 @@ func (s StatusSource) collect() (Status, oled.Snapshot) {
 			st.CaseFans.On = &on
 		}
 	}
+	if s.Traffic != nil {
+		for _, r := range s.Traffic(st.Time) {
+			st.Network = append(st.Network, NetRate{Interface: r.Interface, Kind: r.Kind, Physical: r.Physical, RxBps: whole(r.RxBps), TxBps: whole(r.TxBps)})
+		}
+	}
 	return st, snap
+}
+
+// whole rounds f to a whole number; nil for NaN.
+func whole(f float64) *float64 {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return nil
+	}
+	v := math.Round(f)
+	return &v
 }
 
 func number(f float64) *float64 {

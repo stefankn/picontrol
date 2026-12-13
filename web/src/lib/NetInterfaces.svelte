@@ -1,7 +1,10 @@
 <script lang="ts">
   import { Boxes, Cable, EthernetPort, Route, ShieldCheck, Wifi, WifiOff } from '@lucide/svelte';
+  import { history, WINDOWS } from './history.svelte';
+  import { live } from './live.svelte';
+  import TimeChart from './TimeChart.svelte';
   import type { NetInterface, NetworkInfo } from './types';
-  import { bytes } from './units';
+  import { bitrate, bytes } from './units';
 
   let { net }: { net: NetworkInfo } = $props();
 
@@ -44,6 +47,27 @@
     virtual: 'Virtual',
     veth: 'Container link',
   };
+
+  /** The live rates, from the status the WebSocket sends each second. */
+  const rate = (i: NetInterface) => live.status?.network.find((r) => r.interface === i.name);
+
+  // The traffic chart: the physical interfaces' total, from the history.
+  const h = $derived(history.data);
+  let span = $state(900);
+  /** The y-axis top: the span's highest rate rounded up to 1, 2 or 5 × 10ⁿ, at least 1 Mb/s. */
+  const chartMax = $derived.by(() => {
+    const from = (h.time.at(-1) ?? 0) - span;
+    let top = 0;
+    h.time.forEach((t, k) => {
+      if (t >= from) top = Math.max(top, h.net_rx_bps[k] ?? 0, h.net_tx_bps[k] ?? 0);
+    });
+    let max = 1e6;
+    while (max < top) {
+      const lead = max / 10 ** Math.floor(Math.log10(max) + 1e-9);
+      max *= lead === 2 ? 2.5 : 2;
+    }
+    return max;
+  });
 
   const v4 = (i: NetInterface) => i.addresses.filter((a) => !a.addr.includes(':'));
   const v6 = (i: NetInterface) => i.addresses.filter((a) => a.addr.includes(':'));
@@ -120,14 +144,17 @@
             {/if}
           </dl>
 
-          <div class="grid grid-cols-2 border-t border-base-200 pt-3 tabular-nums" title="Since boot">
+          {@const r = rate(i)}
+          <div class="grid grid-cols-2 border-t border-base-200 pt-3 tabular-nums">
             <div>
-              <div class="text-xs opacity-60">Received</div>
-              <div class="text-lg font-semibold">{bytes(i.rx.bytes)}</div>
+              <div class="text-xs opacity-60">Receiving</div>
+              <div class="text-lg font-semibold">{bitrate(r?.rx_bps)}</div>
+              <div class="text-xs opacity-60">{bytes(i.rx.bytes)} since boot</div>
             </div>
             <div>
-              <div class="text-xs opacity-60">Sent</div>
-              <div class="text-lg font-semibold">{bytes(i.tx.bytes)}</div>
+              <div class="text-xs opacity-60">Sending</div>
+              <div class="text-lg font-semibold">{bitrate(r?.tx_bps)}</div>
+              <div class="text-xs opacity-60">{bytes(i.tx.bytes)} since boot</div>
             </div>
           </div>
         {:else if i.mac}
@@ -136,6 +163,36 @@
       </div>
     </div>
   {/each}
+</div>
+
+<div class="card bg-base-100 shadow-sm mt-4">
+  <div class="card-body p-4 gap-3">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <h2 class="font-semibold">Traffic</h2>
+      <span class="flex items-center gap-1 text-sm"><span class="w-3 h-0.5 bg-primary"></span>Received</span>
+      <span class="flex items-center gap-1 text-sm"><span class="w-3 h-0.5 bg-accent"></span>Sent</span>
+      <div class="join ml-auto">
+        {#each WINDOWS as w (w.s)}
+          <button class="btn btn-sm join-item" class:btn-active={span === w.s} onclick={() => (span = w.s)}>{w.label}</button>
+        {/each}
+      </div>
+    </div>
+    <TimeChart
+      label="Traffic of the Pi's own interfaces in bits per second"
+      times={h.time}
+      {span}
+      gap={3 * h.interval_s}
+      min={0}
+      max={chartMax}
+      ticks={[0, chartMax / 2, chartMax]}
+      format={(v) => (v === 0 ? '0' : bitrate(v))}
+      series={[
+        { label: 'Received', values: h.net_rx_bps, class: 'stroke-primary', format: bitrate },
+        { label: 'Sent', values: h.net_tx_bps, class: 'stroke-accent', format: bitrate },
+      ]}
+    />
+    <p class="text-xs opacity-60">Ethernet and Wi-Fi together. WireGuard's and containers' traffic passes through them, so it's included.</p>
+  </div>
 </div>
 
 {#if net.gateways.length || net.dns.length}
@@ -184,6 +241,7 @@
           </thead>
           <tbody class="tabular-nums">
             {#each virtual as i (i.name)}
+              {@const r = rate(i)}
               <tr>
                 <td class="align-top whitespace-nowrap">
                   <div class="flex items-center gap-3">
@@ -200,8 +258,14 @@
                 <td class="align-top max-w-0">
                   {#if i.addresses.length}{@render addressList(i.addresses)}{:else}<span class="opacity-60">–</span>{/if}
                 </td>
-                <td class="align-top text-right whitespace-nowrap">{bytes(i.rx.bytes)}</td>
-                <td class="align-top text-right whitespace-nowrap">{bytes(i.tx.bytes)}</td>
+                <td class="align-top text-right whitespace-nowrap">
+                  {bytes(i.rx.bytes)}
+                  {#if r}<div class="text-xs opacity-60">{bitrate(r.rx_bps)}</div>{/if}
+                </td>
+                <td class="align-top text-right whitespace-nowrap">
+                  {bytes(i.tx.bytes)}
+                  {#if r}<div class="text-xs opacity-60">{bitrate(r.tx_bps)}</div>{/if}
+                </td>
               </tr>
             {/each}
             {#if veths.length}
