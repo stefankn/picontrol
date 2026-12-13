@@ -353,6 +353,53 @@ export function mockBackend(): Plugin {
     match,
   }));
 
+  // GET /api/network: the tested Pi's interfaces (ip -br addr), with Wi-Fi
+  // connected for the signal, and traffic that grows on each call.
+  const counters = (bytes: number) => ({ bytes, packets: Math.round(bytes / 900), errors: 0, dropped: 0 });
+  const addr = (a: string) => {
+    const [ip, len] = a.split('/');
+    return { addr: ip, prefix_len: Number(len), scope: ip.startsWith('fe80:') ? 'link' : 'global' };
+  };
+  const nic = (name: string, kind: string, physical: boolean, up: boolean, mac: string | null, addrs: string[], rx: number, tx: number, extra: Obj = {}): Obj => ({
+    name,
+    kind,
+    physical,
+    state: up ? 'up' : 'down',
+    carrier: up,
+    speed_mbps: null,
+    duplex: null,
+    mtu: 1500,
+    mac,
+    addresses: addrs.map(addr),
+    rx: counters(rx),
+    tx: counters(tx),
+    wifi: null,
+    ...extra,
+  });
+  let netCalls = 0;
+  function networkAnswer(): Obj {
+    const g = ++netCalls * 2 ** 20;
+    return {
+      time: new Date().toISOString(),
+      interfaces: [
+        nic('eth0', 'ethernet', true, true, '2c:cf:67:e2:b2:5e', ['192.168.0.222/24', 'fdf0:98fc:76ec:437e:a838:864c:762:6ce1/64', 'fe80::a632:78de:69e6:c677/64'], 412 * 2 ** 30 + 3 * g, 38 * 2 ** 30 + g, {
+          speed_mbps: 1000,
+          duplex: 'full',
+          rx: { bytes: 412 * 2 ** 30 + 3 * g, packets: 310_000_000, errors: 0, dropped: 1204 },
+        }),
+        nic('wlan0', 'wifi', true, true, '2c:cf:67:e2:b2:5f', ['192.168.0.223/24'], 52 * 2 ** 20, 9 * 2 ** 20, { wifi: { signal_dbm: -58 } }),
+        nic('wg0', 'vpn', false, true, null, ['10.192.49.1/24'], 3 * 2 ** 30, 7 * 2 ** 30, { state: 'unknown', mtu: 1420 }),
+        nic('br-1be2f696a249', 'bridge', false, false, '3a:c6:fc:19:f3:6d', ['10.0.2.1/24'], 0, 0),
+        nic('br-bc1bc759d968', 'bridge', false, true, '26:7f:b4:ff:85:1f', ['172.20.0.1/16', 'fe80::247f:b4ff:feff:851f/64'], 2 * 2 ** 30 + g, 5 * 2 ** 30, {}),
+        nic('docker0', 'bridge', false, false, '3a:21:f4:a9:52:9f', ['10.0.0.1/24'], 0, 0),
+        nic('veth7a0ca9b', 'veth', false, true, 'ae:aa:e0:57:aa:ba', ['fe80::acaa:e0ff:fe57:aaba/64'], 900 * 2 ** 20, 2 * 2 ** 30),
+        nic('vethd5a9677', 'veth', false, true, '7e:e8:3c:52:42:64', ['fe80::7ce8:3cff:fe52:4264/64'], 1.1 * 2 ** 30 + g, 3 * 2 ** 30),
+      ],
+      gateways: [{ interface: 'eth0', addr: '192.168.0.1' }],
+      dns: ['192.168.0.1', 'fe80::ca54:4bff:fe92:e710%eth0'],
+    };
+  }
+
   function json(res: ServerResponse, code: number, body: unknown) {
     res.statusCode = code;
     res.setHeader('Content-Type', 'application/json');
@@ -405,6 +452,7 @@ export function mockBackend(): Plugin {
         }
         if (req.method === 'GET' && path === '/status') return json(res, 200, latest);
         if (req.method === 'GET' && path === '/processes') return json(res, 200, processesAnswer());
+        if (req.method === 'GET' && path === '/network') return json(res, 200, networkAnswer());
         if (req.method === 'GET' && path === '/ports') return json(res, 200, { time: new Date().toISOString(), ports: portsList });
         if (req.method === 'POST' && path === '/oled/render') {
           try {

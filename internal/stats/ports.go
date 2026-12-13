@@ -207,19 +207,29 @@ func parseHexAddrPort(s string) (netip.Addr, uint16, error) {
 	if !ok {
 		return netip.Addr{}, 0, fmt.Errorf("bad address %q", s)
 	}
-	b, err := hex.DecodeString(a)
-	if err != nil || (len(b) != 4 && len(b) != 16) {
-		return netip.Addr{}, 0, fmt.Errorf("bad address %q", s)
-	}
-	for i := 0; i < len(b); i += 4 {
-		slices.Reverse(b[i : i+4])
+	addr, err := parseHexAddr(a)
+	if err != nil {
+		return netip.Addr{}, 0, err
 	}
 	port, err := strconv.ParseUint(p, 16, 16)
 	if err != nil {
 		return netip.Addr{}, 0, fmt.Errorf("bad port %q", s)
 	}
-	addr, _ := netip.AddrFromSlice(b)
 	return addr, uint16(port), nil
+}
+
+// parseHexAddr parses an address of /proc/net/tcp or /proc/net/route:
+// 32-bit words in the CPU's byte order, little-endian on the Pi.
+func parseHexAddr(s string) (netip.Addr, error) {
+	b, err := hex.DecodeString(s)
+	if err != nil || (len(b) != 4 && len(b) != 16) {
+		return netip.Addr{}, fmt.Errorf("bad address %q", s)
+	}
+	for i := 0; i < len(b); i += 4 {
+		slices.Reverse(b[i : i+4])
+	}
+	addr, _ := netip.AddrFromSlice(b)
+	return addr, nil
 }
 
 // owners is what the walk of /proc tells about the cgroups and UIDs.

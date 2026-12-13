@@ -167,6 +167,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The network interfaces, gateways and DNS servers
+         * @description The interfaces other than the loopback, the Pi's own (Ethernet, then Wi-Fi) first, then WireGuard, bridges and containers' links, with their addresses and their traffic since boot. The default gateways come from the routing table, the DNS servers from /etc/resolv.conf.
+         */
+        get: operations["getNetwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/oled/vars": {
         parameters: {
             query?: never;
@@ -680,6 +700,86 @@ export interface components {
              */
             container: string | null;
         };
+        NetworkInfo: {
+            /** Format: date-time */
+            time: string;
+            interfaces: components["schemas"]["NetInterface"][];
+            /** @description The default routes' next hops. */
+            gateways: components["schemas"]["Gateway"][];
+            /**
+             * @description The nameservers of /etc/resolv.conf, as written there.
+             * @example [
+             *       "192.168.0.1",
+             *       "fe80::1%eth0"
+             *     ]
+             */
+            dns: string[];
+        };
+        /** @description A network interface. */
+        NetInterface: {
+            /** @example eth0 */
+            name: string;
+            /**
+             * @description vpn is WireGuard; veth a container's link to a bridge.
+             * @enum {string}
+             */
+            kind: "ethernet" | "wifi" | "vpn" | "bridge" | "virtual" | "veth";
+            /** @description True for the Pi's own devices, false for the kernel's (bridges, WireGuard, veth). */
+            physical: boolean;
+            /**
+             * @description The kernel's operstate, such as up, down, dormant, or unknown (as for WireGuard, which is up).
+             * @example up
+             */
+            state: string;
+            /** @description A link is there (a cable */
+            carrier: boolean;
+            /** @description The link speed; only for the Pi's own links that report one. */
+            speed_mbps: number | null;
+            /** @enum {string|null} */
+            duplex: "full" | "half" | null;
+            mtu: number;
+            /**
+             * @description Null when the interface has none
+             * @example 2c:cf:67:e2:b2:5e
+             */
+            mac: string | null;
+            /** @description IPv4 first, then global before link-local. */
+            addresses: components["schemas"]["NetAddress"][];
+            rx: components["schemas"]["NetCounters"];
+            tx: components["schemas"]["NetCounters"];
+            /** @description The Wi-Fi signal; null for other kinds and when not connected. */
+            wifi: null | {
+                /** @description The signal level in dBm. */
+                signal_dbm: number;
+            };
+        };
+        NetAddress: {
+            /** @example 192.168.0.222 */
+            addr: string;
+            /** @example 24 */
+            prefix_len: number;
+            /**
+             * @description global includes private addresses; link is link-local (169.254.0.0/16, fe80::/10).
+             * @enum {string}
+             */
+            scope: "global" | "link" | "host";
+        };
+        /** @description Totals since boot. */
+        NetCounters: {
+            bytes: number;
+            packets: number;
+            errors: number;
+            dropped: number;
+        };
+        Gateway: {
+            /** @example eth0 */
+            interface: string;
+            /**
+             * @description An IPv6 link-local gateway carries its interface, as fe80::1%eth0.
+             * @example 192.168.0.1
+             */
+            addr: string;
+        };
         PortList: {
             /** Format: date-time */
             time: string;
@@ -1087,6 +1187,45 @@ export interface operations {
             };
             421: components["responses"]["MisdirectedRequest"];
             /** @description /proc/net couldn't be read. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The network. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkInfo"];
+                };
+            };
+            /** @description This picontrol doesn't read the network. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            421: components["responses"]["MisdirectedRequest"];
+            /** @description /sys/class/net or the addresses couldn't be read. */
             500: {
                 headers: {
                     [name: string]: unknown;

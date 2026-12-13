@@ -197,6 +197,7 @@ func newServer(store *config.Store, h hat.Info, fan *cpufan.Fan, caseFans *contr
 		},
 		Processes: stats.NewProcesses("/").List,
 		Ports:     stats.NewPorts("/").List,
+		Network:   func() (stats.Network, error) { return stats.ReadNetwork("/", stats.InterfaceAddrs) },
 		Hostname:  hostname,
 		UI:        webui.FS(),
 	}

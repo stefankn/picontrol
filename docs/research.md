@@ -219,6 +219,20 @@ So I2C and SPI are on because the overlay's `status = "okay"` fragments switch t
 
 picontrol therefore names the owner of UDP sockets by inference (see `match` in `GET /api/ports`): from a TCP listener with the same port and UID, or from the one unit all processes of a non-root UID run in. Kernel sockets such as WireGuard's (51820) seem to belong to root and have an inode, like any socket, so they can't be told apart from root's unknown sockets.
 
+**Network interfaces.** All of these can be read by any user. On the tested Pi:
+
+- `/sys/class/net/<name>` links to the device. For the Pi's own interfaces it goes under `/devices/platform/` (eth0 is `…/1f00100000.ethernet/net/eth0`, wlan0 is on `mmc1`). For the kernel's interfaces it goes under `/devices/virtual/net/`: lo, wg0, docker0, the `br-*` bridges and the `veth*` links.
+- The kind is in `uevent` as `DEVTYPE`: `wlan` for wlan0, `bridge` for docker0 and `br-*`, `wireguard` for wg0. eth0 and the veths have no `DEVTYPE`. `type` is 1 (Ethernet) for all of them except lo (772) and wg0 (65534, no hardware address, so `address` is empty).
+- `speed` and `duplex`:
+  - eth0 reports `1000` and `full`.
+  - The bridges and veths make up `10000`, or `-1` when down, with duplex `unknown`.
+  - lo, wg0 and wlan0 give EINVAL.
+  - So picontrol shows a speed only for physical links.
+- `operstate` is `up` for eth0, `down` for wlan0 (which isn't connected) and for bridges with no member, and `unknown` for lo and wg0 while they work. `carrier` is 1 for wg0.
+- `/proc/net/wireless` has only its two header lines while wlan0 isn't connected. The layout of a row, with the signal level in dBm in the fourth column (`-52.`), is not yet verified on the Pi.
+- `/proc/net/route`: the default route is destination and mask `00000000` with flags `0003` (up, gateway); the gateway `0100A8C0` is 192.168.0.1, in the same byte order as `/proc/net/tcp`. `/proc/net/ipv6_route` writes addresses as plain hex in network order. On the tested Pi its only `::/0` routes are two reject routes on lo (flags `00200200`, no gateway flag), so the Pi has no IPv6 default route.
+- `/etc/resolv.conf` is written by NetworkManager: `nameserver 192.168.0.1` and `nameserver fe80::ca54:4bff:fe92:e710%eth0`, with the interface after the link-local address.
+
 ## Permissions
 
 | Resource | Device | Group in SunFounder's udev rules |
@@ -277,4 +291,5 @@ What works with picontrol on it (with `pironman5` stopped and disabled):
 - That I2C and SPI stay on after the SunFounder overlay is removed.
 - The "Check now" button on the System page (not in a release yet).
 - The Processes screen against `top`, the unit and container badges from `/proc/<pid>/cgroup`, and picontrol's CPU use while the screen is open.
+- The Wi-Fi signal from `/proc/net/wireless`, with wlan0 connected.
 - The Network screen: that sock_diag answers the `picontrol` user inside the unit's sandbox (otherwise TCP falls back to `/proc/net/tcp` and the owners are only inferred, with a warning in the log), and the list against `sudo ss -tulpen`.

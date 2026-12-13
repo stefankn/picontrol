@@ -266,6 +266,34 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/network:
+    get:
+      tags: [status]
+      operationId: getNetwork
+      summary: The network interfaces, gateways and DNS servers
+      description: >
+        The interfaces other than the loopback, the Pi's own (Ethernet, then
+        Wi-Fi) first, then WireGuard, bridges and containers' links, with
+        their addresses and their traffic since boot. The default gateways
+        come from the routing table, the DNS servers from
+        /etc/resolv.conf.
+      responses:
+        "200":
+          description: The network.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NetworkInfo" }
+        "404":
+          description: This picontrol doesn't read the network.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "421": { $ref: "#/components/responses/MisdirectedRequest" }
+        "500":
+          description: /sys/class/net or the addresses couldn't be read.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/oled/vars:
     get:
       tags: [display]
@@ -982,6 +1010,74 @@ components:
         mem_percent: { type: number, minimum: 0, description: rss as a share of the RAM. }
         unit: { type: [string, "null"], description: "The systemd unit it runs in, such as mariadb.service.", examples: [mariadb.service] }
         container: { type: [string, "null"], description: "The first 12 hex digits of its Docker or Podman container's ID.", examples: [0123456789ab] }
+    NetworkInfo:
+      type: object
+      required: [time, interfaces, gateways, dns]
+      properties:
+        time: { type: string, format: date-time }
+        interfaces: { type: array, items: { $ref: "#/components/schemas/NetInterface" } }
+        gateways: { type: array, items: { $ref: "#/components/schemas/Gateway" }, description: The default routes' next hops. }
+        dns:
+          type: array
+          items: { type: string }
+          description: The nameservers of /etc/resolv.conf, as written there.
+          examples: [["192.168.0.1", "fe80::1%eth0"]]
+    NetInterface:
+      description: A network interface.
+      type: object
+      required: [name, kind, physical, state, carrier, speed_mbps, duplex, mtu, mac, addresses, rx, tx, wifi]
+      properties:
+        name: { type: string, examples: [eth0] }
+        kind:
+          type: string
+          enum: [ethernet, wifi, vpn, bridge, virtual, veth]
+          description: "vpn is WireGuard; veth a container's link to a bridge."
+        physical: { type: boolean, description: "True for the Pi's own devices, false for the kernel's (bridges, WireGuard, veth)." }
+        state:
+          type: string
+          description: The kernel's operstate, such as up, down, dormant, or unknown (as for WireGuard, which is up).
+          examples: [up]
+        carrier: { type: boolean, description: A link is there (a cable, a Wi-Fi network). }
+        speed_mbps: { type: [integer, "null"], minimum: 1, description: The link speed; only for the Pi's own links that report one. }
+        duplex: { type: [string, "null"], enum: [full, half, null] }
+        mtu: { type: integer, minimum: 0 }
+        mac: { type: [string, "null"], description: Null when the interface has none, as WireGuard., examples: ["2c:cf:67:e2:b2:5e"] }
+        addresses: { type: array, items: { $ref: "#/components/schemas/NetAddress" }, description: "IPv4 first, then global before link-local." }
+        rx: { $ref: "#/components/schemas/NetCounters" }
+        tx: { $ref: "#/components/schemas/NetCounters" }
+        wifi:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [signal_dbm]
+              properties:
+                signal_dbm: { type: integer, description: The signal level in dBm. }
+          description: The Wi-Fi signal; null for other kinds and when not connected.
+    NetAddress:
+      type: object
+      required: [addr, prefix_len, scope]
+      properties:
+        addr: { type: string, examples: [192.168.0.222] }
+        prefix_len: { type: integer, minimum: 0, maximum: 128, examples: [24] }
+        scope:
+          type: string
+          enum: [global, link, host]
+          description: "global includes private addresses; link is link-local (169.254.0.0/16, fe80::/10)."
+    NetCounters:
+      description: Totals since boot.
+      type: object
+      required: [bytes, packets, errors, dropped]
+      properties:
+        bytes: { type: integer, minimum: 0 }
+        packets: { type: integer, minimum: 0 }
+        errors: { type: integer, minimum: 0 }
+        dropped: { type: integer, minimum: 0 }
+    Gateway:
+      type: object
+      required: [interface, addr]
+      properties:
+        interface: { type: string, examples: [eth0] }
+        addr: { type: string, description: "An IPv6 link-local gateway carries its interface, as fe80::1%eth0.", examples: [192.168.0.1] }
     PortList:
       type: object
       required: [time, ports]
