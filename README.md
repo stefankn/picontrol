@@ -19,41 +19,51 @@ picontrol drives the hardware of the [Pironman 5](https://www.sunfounder.com/pro
 
 This is an unofficial project. It isn't affiliated with or endorsed by SunFounder.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/status-dark.png">
-  <img src="docs/assets/screenshots/status-light.png" alt="Status screen: temperature, fan speed, CPU, storage, network traffic and history">
-</picture>
+<a href="docs/assets/screenshots/status-light.png?raw=true">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/status-dark.png">
+    <img src="docs/assets/screenshots/status-light.png" alt="Status screen: temperature, fan speed, CPU, storage, network traffic and history">
+  </picture>
+</a>
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/fan-dark.png">
-        <img src="docs/assets/screenshots/fan-light.png" alt="Fan screen: the curve editor and the temperature history">
-      </picture>
+      <a href="docs/assets/screenshots/fan-light.png?raw=true">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/fan-dark.png">
+          <img src="docs/assets/screenshots/fan-light.png" alt="Fan screen: the curve editor and the temperature history">
+        </picture>
+      </a>
       <br>Fan curve
     </td>
     <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/leds-dark.png">
-        <img src="docs/assets/screenshots/leds-light.png" alt="LEDs screen: a live preview with the effect, colour, brightness and speed">
-      </picture>
+      <a href="docs/assets/screenshots/leds-light.png?raw=true">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/leds-dark.png">
+          <img src="docs/assets/screenshots/leds-light.png" alt="LEDs screen: a live preview with the effect, colour, brightness and speed">
+        </picture>
+      </a>
       <br>LEDs
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/display-dark.png">
-        <img src="docs/assets/screenshots/display-light.png" alt="Display screen: the editor for a custom OLED page, with a live preview">
-      </picture>
+      <a href="docs/assets/screenshots/display-light.png?raw=true">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/display-dark.png">
+          <img src="docs/assets/screenshots/display-light.png" alt="Display screen: the editor for a custom OLED page, with a live preview">
+        </picture>
+      </a>
       <br>OLED page editor
     </td>
     <td width="50%" align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/network-dark.png">
-        <img src="docs/assets/screenshots/network-light.png" alt="Network screen: the listening ports with the service behind each one">
-      </picture>
+      <a href="docs/assets/screenshots/network-light.png?raw=true">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/network-dark.png">
+          <img src="docs/assets/screenshots/network-light.png" alt="Network screen: the listening ports with the service behind each one">
+        </picture>
+      </a>
       <br>Network
     </td>
   </tr>
