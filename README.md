@@ -123,7 +123,7 @@ sudo ./install.sh
 - stops and disables `pironman5`, the SunFounder service. It doesn't uninstall it, and it leaves InfluxDB alone;
 - starts picontrol, and enables it at boot.
 
-The web UI is then at `http://<hostname>.local:8081/`, and the log is in `journalctl -u picontrol -f`. The settings live in `/etc/picontrol/config.json`. Until the first change in the UI there is no file, and the defaults apply.
+The web UI is then at `http://<hostname>.local:8081/`, and the log is in `journalctl -u picontrol -f`. The settings live in `/etc/picontrol/config.json`. Until the first change in the UI there is no file, and the defaults apply. The file has one section per part: `server`, `hardware`, `fan`, `leds`, `oled` and `button`. Keys missing from it take their default values.
 
 **Update:**
 
@@ -146,6 +146,94 @@ sudo systemctl restart picontrol
 ```
 
 The Processes screen then has a Containers tab, the process, port and connection badges show the containers' names, and custom OLED pages can show `{containers}`. **Membership of `docker` is the same as root access:** anyone who can talk to Docker can take over the Pi through it. picontrol only reads from Docker, but a flaw in picontrol could be used through it, and the web UI has no login. To take the access away again: `sudo gpasswd -d picontrol docker`, then restart picontrol. `install.sh` never adds the group, and leaves it alone when it is there.
+
+## API
+
+picontrol serves its API on `server.listen` (default `:8081`). There is no login, so keep it on the home network. `/` serves the web UI. A binary built without the UI (`just go` with an empty `web/dist`) shows a placeholder page there instead, with the live status and config.
+
+| Route | Does |
+|---|---|
+| `GET /api/info` | version, HAT part number, the values the config allows, and picontrol's access to Docker |
+| `GET /api/config` | the config |
+| `PATCH /api/config` | change it with a JSON merge patch; `null` restores a default. Invalid values give 400 with `{"errors": [{"path", "message"}]}` |
+| `GET /api/status` | temperature, CPU fan, case fans, CPU, memory, disks, IPs, network traffic per interface |
+| `GET /api/processes` | the running processes with their CPU and memory use, busiest first |
+| `GET /api/containers` | the Docker containers with their state and figures, once picontrol may ask Docker (see [Docker containers](#docker-containers)) |
+| `GET /api/network` | the network interfaces with their addresses and traffic, the default gateways and the DNS servers |
+| `GET /api/ports` | the listening TCP and UDP ports with their systemd unit or container |
+| `GET /api/connections` | the open TCP connections with their direction, owner and traffic |
+| `POST /api/oled/render` | draw a page, saved or not, as a PNG with the live values: `{"page": "mix"}` or `{"custom_page": {...}}` |
+| `GET /api/oled/vars` | the variables custom pages show with `{var:<name>}` |
+| `PATCH /api/oled/vars` | set variables (`{"vars": {"name": "value"}}`), delete them with `null`; optional `ttl_s` and `wake` |
+| `POST /api/system/reboot`, `/poweroff` | reboot or shut down, showing "POWER OFF" on the OLED |
+| `POST /api/system/restart` | restart picontrol (it exits with status 3; systemd starts it again) |
+| `GET /api/ws` | WebSocket: the config, then the status every second and the config after each change |
+| `GET /api/openapi.yaml` | this API in OpenAPI 3.1 |
+
+The API is described in OpenAPI 3.1 in `internal/web/openapi.yaml`, which picontrol serves at `/api/openapi.yaml`. `/api-docs.html` shows it in Swagger UI, where requests can be tried; the book icon in the header and the System screen link to it.
+
+Requests that change something must be `Content-Type: application/json`, and requests must address the Pi by IP address, hostname or `<hostname>.local`:
+
+```sh
+curl http://pi.local:8081/api/status
+curl -X PATCH -H 'Content-Type: application/json' -d '{"leds": {"color": "#ff0000"}}' http://pi.local:8081/api/config
+curl -X POST -H 'Content-Type: application/json' http://pi.local:8081/api/system/restart
+```
+
+## Custom OLED pages
+
+The Display screen has an editor for them: add and arrange elements, pick live values, and see the page as the display will draw it before you save. The same can be done through the API, as below. `picontrol render -png < request.json > page.png` draws a page with example values on any machine, without a Pi.
+
+Besides the five built-in pages, `oled.custom_pages` holds pages of your own, by name. `oled.pages` shows one as `custom:<name>`. A page is a list of elements, drawn in order on the 128×64 screen:
+
+```sh
+curl -X PATCH -H 'Content-Type: application/json' http://pi.local:8081/api/config -d '{"oled": {
+  "pages": ["mix", "custom:home"],
+  "custom_pages": {"home": {"elements": [
+    {"type": "text", "x": 64, "y": 0, "size": 14, "align": "center", "text": "{hostname}"},
+    {"type": "line", "x": 0, "y": 19, "x2": 127, "y2": 19},
+    {"type": "icon", "x": 0, "y": 24, "icon": "cpu_small"},
+    {"type": "text", "x": 24, "y": 29, "size": 14, "text": "{cpu}  {temp}"},
+    {"type": "bar", "x": 0, "y": 52, "w": 128, "h": 8, "value": "mem"}
+  ]}}}}'
+```
+
+| Element | Fields |
+|---|---|
+| `text` | `x`, `y` (the top of the capital letters), `size` (8–32 px), `align` (`left`, `center` or `right` of `x`), `text`, and optionally `w` (a box from `x`) and `overflow` (`clip`, `scroll` or `shrink`) |
+| `icon` | `x`, `y`, `icon`: `cpu`, `temp`, `ram`, `fan` (24 px), `lan`, `wifi`, `error`, `power`, `sd`, `nvme`, `usb`, `cpu_small`, `temp_small`, `ram_small` (20 px) |
+| `bar` | `x`, `y`, `w`, `h`, `value`: `cpu`, `mem`, `disk` (the root disk) or `disk:<name>` |
+| `line` | from `x`, `y` to `x2`, `y2` |
+| `rect` | `x`, `y`, `w`, `h`, `fill` |
+
+Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}`, `{disk:<name>}`, such as `{disk:sda}`, `{net_rx}` and `{net_tx}` (what the Pi receives and sends, such as `12.3 Mb/s`; `{net_rx:wg0}` for one interface), `{containers}` (running and all Docker containers, such as `4/5`) and `{containers_unhealthy}`, and `{var:<name>}`, a variable set through the API (see below). A value that isn't known or set shows `--`; `{{` and `}}` are braces. The font has arrows, so `↓{net_rx} ↑{net_tx}` fits on one line at size 14. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
+
+Text that is wider than its box is cut off, unless `overflow` says otherwise. The box runs from `x` to the right edge for left-aligned text (from the left edge to `x` for `right`, both sides of `x` for `center`); `w` makes it `x` to `x+w`, with `align` inside it, so text can sit beside an icon without running over it. With `"overflow": "scroll"`, text that doesn't fit pauses for 2 s, then runs left and comes round again, like a car radio's display; it starts over when the text changes, and the display redraws 10 times a second while it moves. With `"overflow": "shrink"`, it is drawn in smaller type, down to 10 px.
+
+### Variables
+
+Scripts can put their own text on a custom page through variables. `PATCH /api/oled/vars` sets the variables it names and leaves the others alone; `null` deletes one. Variables live in memory only: setting them never writes to the SD card, and they are gone after picontrol restarts. `ttl_s` makes the variables a request sets expire, so stale values don't stay on screen, and `"wake": true` wakes the display. Names are 1 to 32 of `a-z`, `0-9` and `_`; values are at most 256 bytes; at most 32 variables are kept.
+
+For example, the current song of an MPD radio, on a page such as:
+
+```json
+{"elements": [
+  {"type": "text", "x": 0, "y": 0, "size": 10, "text": "NOW PLAYING"},
+  {"type": "line", "x": 0, "y": 14, "x2": 127, "y2": 14},
+  {"type": "text", "x": 0, "y": 22, "size": 14, "text": "{var:artist}", "overflow": "shrink"},
+  {"type": "text", "x": 0, "y": 44, "size": 12, "text": "{var:title}", "overflow": "scroll"}
+]}
+```
+
+with a loop on the Pi that updates it on every change (needs `mpc` and `jq`):
+
+```sh
+while mpc idle player >/dev/null; do
+  curl -s -o /dev/null -X PATCH -H 'Content-Type: application/json' http://localhost:8081/api/oled/vars \
+    -d "$(jq -n --arg a "$(mpc current -f %artist%)" --arg t "$(mpc current -f %title%)" \
+          '{vars: {artist: $a, title: $t}, ttl_s: 3600, wake: true}')"
+done
+```
 
 ## Look at the hardware
 
@@ -185,13 +273,11 @@ Button:       pwr_button at /dev/input/event0, readable
 20:25:03  temp 43.5 °C  step 0  rpm 0
 ```
 
-## Disclaimer
+## Background
 
-picontrol is provided "as is", without warranty of any kind. You use it at your own risk. It changes how the hardware behaves: it sets the CPU fan curve in the kernel's thermal trip points, switches the case fans, and can power off or reboot the Pi. A wrong setting or a bug can let the Pi run hot, shut it down unexpectedly or lose unsaved data. The author is not responsible for any damage to your hardware, loss of data or other harm that comes from using it.
+- [docs/research.md](docs/research.md): how the SunFounder software and the case hardware work.
 
-## License
-
-[MIT](LICENSE).
+picontrol is a clean implementation. The SunFounder repositories (GPL-2.0) were used to learn how the hardware behaves; no code was copied from them.
 
 ## Development
 
@@ -238,98 +324,10 @@ docs/               research on the SunFounder software and the hardware
 
 To release, run `just release X.Y.Z` on a clean, pushed `main`. It runs the checks, tags `vX.Y.Z` and pushes the tag. GitHub Actions then builds the tarball and publishes the release.
 
-The config file is `/etc/picontrol/config.json`. It has one section per part: `server`, `hardware`, `fan`, `leds`, `oled` and `button`. Keys missing from the file take their default values.
+## Disclaimer
 
-### API
+picontrol is provided "as is", without warranty of any kind. You use it at your own risk. It changes how the hardware behaves: it sets the CPU fan curve in the kernel's thermal trip points, switches the case fans, and can power off or reboot the Pi. A wrong setting or a bug can let the Pi run hot, shut it down unexpectedly or lose unsaved data. The author is not responsible for any damage to your hardware, loss of data or other harm that comes from using it.
 
-picontrol serves its API on `server.listen` (default `:8081`). There is no login, so keep it on the home network. `/` serves the web UI. A binary built without the UI (`just go` with an empty `web/dist`) shows a placeholder page there instead, with the live status and config.
+## License
 
-| Route | Does |
-|---|---|
-| `GET /api/info` | version, HAT part number, the values the config allows, and picontrol's access to Docker |
-| `GET /api/config` | the config |
-| `PATCH /api/config` | change it with a JSON merge patch; `null` restores a default. Invalid values give 400 with `{"errors": [{"path", "message"}]}` |
-| `GET /api/status` | temperature, CPU fan, case fans, CPU, memory, disks, IPs, network traffic per interface |
-| `GET /api/processes` | the running processes with their CPU and memory use, busiest first |
-| `GET /api/containers` | the Docker containers with their state and figures, once picontrol may ask Docker (see [Docker containers](#docker-containers)) |
-| `GET /api/network` | the network interfaces with their addresses and traffic, the default gateways and the DNS servers |
-| `GET /api/ports` | the listening TCP and UDP ports with their systemd unit or container |
-| `GET /api/connections` | the open TCP connections with their direction, owner and traffic |
-| `POST /api/oled/render` | draw a page, saved or not, as a PNG with the live values: `{"page": "mix"}` or `{"custom_page": {...}}` |
-| `GET /api/oled/vars` | the variables custom pages show with `{var:<name>}` |
-| `PATCH /api/oled/vars` | set variables (`{"vars": {"name": "value"}}`), delete them with `null`; optional `ttl_s` and `wake` |
-| `POST /api/system/reboot`, `/poweroff` | reboot or shut down, showing "POWER OFF" on the OLED |
-| `POST /api/system/restart` | restart picontrol (it exits with status 3; systemd starts it again) |
-| `GET /api/ws` | WebSocket: the config, then the status every second and the config after each change |
-| `GET /api/openapi.yaml` | this API in OpenAPI 3.1 |
-
-The API is described in OpenAPI 3.1 in `internal/web/openapi.yaml`, which picontrol serves at `/api/openapi.yaml`. `/api-docs.html` shows it in Swagger UI, where requests can be tried; the book icon in the header and the System screen link to it.
-
-Requests that change something must be `Content-Type: application/json`, and requests must address the Pi by IP address, hostname or `<hostname>.local`:
-
-```sh
-curl http://pi.local:8081/api/status
-curl -X PATCH -H 'Content-Type: application/json' -d '{"leds": {"color": "#ff0000"}}' http://pi.local:8081/api/config
-curl -X POST -H 'Content-Type: application/json' http://pi.local:8081/api/system/restart
-```
-
-### Custom OLED pages
-
-The Display screen has an editor for them: add and arrange elements, pick live values, and see the page as the display will draw it before you save. The same can be done through the API, as below. `picontrol render -png < request.json > page.png` draws a page with example values on any machine, without a Pi.
-
-Besides the five built-in pages, `oled.custom_pages` holds pages of your own, by name. `oled.pages` shows one as `custom:<name>`. A page is a list of elements, drawn in order on the 128×64 screen:
-
-```sh
-curl -X PATCH -H 'Content-Type: application/json' http://pi.local:8081/api/config -d '{"oled": {
-  "pages": ["mix", "custom:home"],
-  "custom_pages": {"home": {"elements": [
-    {"type": "text", "x": 64, "y": 0, "size": 14, "align": "center", "text": "{hostname}"},
-    {"type": "line", "x": 0, "y": 19, "x2": 127, "y2": 19},
-    {"type": "icon", "x": 0, "y": 24, "icon": "cpu_small"},
-    {"type": "text", "x": 24, "y": 29, "size": 14, "text": "{cpu}  {temp}"},
-    {"type": "bar", "x": 0, "y": 52, "w": 128, "h": 8, "value": "mem"}
-  ]}}}}'
-```
-
-| Element | Fields |
-|---|---|
-| `text` | `x`, `y` (the top of the capital letters), `size` (8–32 px), `align` (`left`, `center` or `right` of `x`), `text`, and optionally `w` (a box from `x`) and `overflow` (`clip`, `scroll` or `shrink`) |
-| `icon` | `x`, `y`, `icon`: `cpu`, `temp`, `ram`, `fan` (24 px), `lan`, `wifi`, `error`, `power`, `sd`, `nvme`, `usb`, `cpu_small`, `temp_small`, `ram_small` (20 px) |
-| `bar` | `x`, `y`, `w`, `h`, `value`: `cpu`, `mem`, `disk` (the root disk) or `disk:<name>` |
-| `line` | from `x`, `y` to `x2`, `y2` |
-| `rect` | `x`, `y`, `w`, `h`, `fill` |
-
-Text can hold placeholders: `{cpu}`, `{temp}`, `{mem}`, `{mem_used}`, `{fan_rpm}`, `{ip}` (each IP in turn), `{hostname}`, `{uptime}`, `{time}`, `{date}`, `{disk}`, `{disk:<name>}`, such as `{disk:sda}`, `{net_rx}` and `{net_tx}` (what the Pi receives and sends, such as `12.3 Mb/s`; `{net_rx:wg0}` for one interface), `{containers}` (running and all Docker containers, such as `4/5`) and `{containers_unhealthy}`, and `{var:<name>}`, a variable set through the API (see below). A value that isn't known or set shows `--`; `{{` and `}}` are braces. The font has arrows, so `↓{net_rx} ↑{net_tx}` fits on one line at size 14. `null` deletes a page: `{"oled": {"custom_pages": {"home": null}}}`, after taking it out of `pages`. The OpenAPI spec has the full rules.
-
-Text that is wider than its box is cut off, unless `overflow` says otherwise. The box runs from `x` to the right edge for left-aligned text (from the left edge to `x` for `right`, both sides of `x` for `center`); `w` makes it `x` to `x+w`, with `align` inside it, so text can sit beside an icon without running over it. With `"overflow": "scroll"`, text that doesn't fit pauses for 2 s, then runs left and comes round again, like a car radio's display; it starts over when the text changes, and the display redraws 10 times a second while it moves. With `"overflow": "shrink"`, it is drawn in smaller type, down to 10 px.
-
-#### Variables
-
-Scripts can put their own text on a custom page through variables. `PATCH /api/oled/vars` sets the variables it names and leaves the others alone; `null` deletes one. Variables live in memory only: setting them never writes to the SD card, and they are gone after picontrol restarts. `ttl_s` makes the variables a request sets expire, so stale values don't stay on screen, and `"wake": true` wakes the display. Names are 1 to 32 of `a-z`, `0-9` and `_`; values are at most 256 bytes; at most 32 variables are kept.
-
-For example, the current song of an MPD radio, on a page such as:
-
-```json
-{"elements": [
-  {"type": "text", "x": 0, "y": 0, "size": 10, "text": "NOW PLAYING"},
-  {"type": "line", "x": 0, "y": 14, "x2": 127, "y2": 14},
-  {"type": "text", "x": 0, "y": 22, "size": 14, "text": "{var:artist}", "overflow": "shrink"},
-  {"type": "text", "x": 0, "y": 44, "size": 12, "text": "{var:title}", "overflow": "scroll"}
-]}
-```
-
-with a loop on the Pi that updates it on every change (needs `mpc` and `jq`):
-
-```sh
-while mpc idle player >/dev/null; do
-  curl -s -o /dev/null -X PATCH -H 'Content-Type: application/json' http://localhost:8081/api/oled/vars \
-    -d "$(jq -n --arg a "$(mpc current -f %artist%)" --arg t "$(mpc current -f %title%)" \
-          '{vars: {artist: $a, title: $t}, ttl_s: 3600, wake: true}')"
-done
-```
-
-### Background
-
-- [docs/research.md](docs/research.md): how the SunFounder software and the case hardware work.
-
-picontrol is a clean implementation. The SunFounder repositories (GPL-2.0) were used to learn how the hardware behaves; no code was copied from them.
+[MIT](LICENSE).
