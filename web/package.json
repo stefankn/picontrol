@@ -8,6 +8,7 @@
     "build": "vite build && touch dist/.gitkeep",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p tsconfig.node.json",
+    "screenshots": "node scripts/screenshots.ts",
     "gen:types": "openapi-typescript ../internal/web/openapi.yaml -o src/lib/api.gen.ts"
   },
   "devDependencies": {
@@ -24,6 +25,7 @@
     "daisyui": "^5.8.3",
     "layerchart": "^2.16.0",
     "openapi-typescript": "^7.13.0",
+    "playwright-core": "^1.66.1",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
     "swagger-ui-dist": "^5.36.0",

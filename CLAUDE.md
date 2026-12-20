@@ -52,6 +52,7 @@ While testing on the Pi, keep `pironman5` stopped and disabled (`sudo systemctl 
 - `just build-pi` cross-compiles for the Pi (`GOOS=linux GOARCH=arm64 CGO_ENABLED=0`), after building the UI; it needs Node and npm. Use pure Go libraries only.
 - `just vet test check` runs the Go checks and type-checks the UI; `just lint-sh` runs shellcheck on the deploy scripts. CI runs the same.
 - `just ui-dev` runs Vite with the mock backend, for work on the UI without a Pi.
+- `just screenshots` (`web/scripts/screenshots.ts`) retakes the README's screenshots in `docs/assets/screenshots` from the mock backend, in light and dark; it needs Google Chrome, which doesn't start in Claude's sandbox. Rerun it after visible changes to the Status, Fan, LEDs or Network screens or the OLED page editor.
 
 ## Rules for changes
 

@@ -19,6 +19,46 @@ picontrol drives the hardware of the [Pironman 5](https://www.sunfounder.com/pro
 
 This is an unofficial project. It isn't affiliated with or endorsed by SunFounder.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/status-dark.png">
+  <img src="docs/assets/screenshots/status-light.png" alt="Status screen: temperature, fan speed, CPU, storage, network traffic and history">
+</picture>
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/fan-dark.png">
+        <img src="docs/assets/screenshots/fan-light.png" alt="Fan screen: the curve editor and the temperature history">
+      </picture>
+      <br>Fan curve
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/leds-dark.png">
+        <img src="docs/assets/screenshots/leds-light.png" alt="LEDs screen: a live preview with the effect, colour, brightness and speed">
+      </picture>
+      <br>LEDs
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/display-dark.png">
+        <img src="docs/assets/screenshots/display-light.png" alt="Display screen: the editor for a custom OLED page, with a live preview">
+      </picture>
+      <br>OLED page editor
+    </td>
+    <td width="50%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/network-dark.png">
+        <img src="docs/assets/screenshots/network-light.png" alt="Network screen: the listening ports with the service behind each one">
+      </picture>
+      <br>Network
+    </td>
+  </tr>
+</table>
+
 ## Features
 
 - **One binary.** A statically linked `linux/arm64` executable, a systemd unit and a JSON config file.
@@ -142,6 +182,7 @@ just vet test    # go vet, and tests with the race detector
 just check       # type-check the web UI, and check web/src/lib/api.gen.ts is current
 just gen-types   # regenerate the UI's API types from internal/web/openapi.yaml
 just ui-dev      # the web UI with a mock backend, no Pi needed
+just screenshots # retake this page's screenshots from the mock backend; needs Google Chrome
 just build       # for the development machine
 just build-pi    # GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 just dist        # the release tarball and SHA256SUMS in dist/

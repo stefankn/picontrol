@@ -68,6 +68,13 @@ ui-dev:
     npm install
     npm run dev
 
+# The README's screenshots (docs/assets/screenshots), from the UI with the
+# mock backend. Needs Google Chrome.
+[working-directory: 'web']
+screenshots:
+    npm install
+    npm run screenshots
+
 # Type-check the UI, after checking that src/lib/api.gen.ts matches the API spec.
 [working-directory: 'web']
 check:
