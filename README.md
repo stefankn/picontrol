@@ -185,6 +185,14 @@ Button:       pwr_button at /dev/input/event0, readable
 20:25:03  temp 43.5 °C  step 0  rpm 0
 ```
 
+## Disclaimer
+
+picontrol is provided "as is", without warranty of any kind. You use it at your own risk. It changes how the hardware behaves: it sets the CPU fan curve in the kernel's thermal trip points, switches the case fans, and can power off or reboot the Pi. A wrong setting or a bug can let the Pi run hot, shut it down unexpectedly or lose unsaved data. The author is not responsible for any damage to your hardware, loss of data or other harm that comes from using it.
+
+## License
+
+[MIT](LICENSE).
+
 ## Development
 
 ```sh
@@ -325,11 +333,3 @@ done
 - [docs/research.md](docs/research.md): how the SunFounder software and the case hardware work.
 
 picontrol is a clean implementation. The SunFounder repositories (GPL-2.0) were used to learn how the hardware behaves; no code was copied from them.
-
-## Disclaimer
-
-picontrol is provided "as is", without warranty of any kind. You use it at your own risk. It changes how the hardware behaves: it sets the CPU fan curve in the kernel's thermal trip points, switches the case fans, and can power off or reboot the Pi. A wrong setting or a bug can let the Pi run hot, shut it down unexpectedly or lose unsaved data. The author is not responsible for any damage to your hardware, loss of data or other harm that comes from using it.
-
-## License
-
-[MIT](LICENSE).
